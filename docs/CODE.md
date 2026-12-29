@@ -25,7 +25,9 @@ All sources are in `app/src/main/java/app/mono/browser`.
 Ad blocking has two halves. `AdBlocker.kt` turns the filter lists into one indexed file, which is mapped rather than loaded, and
 decides about each request; blocked scripts which pages depend on get a harmless stand-in from `assets/stubs`. `assets/ads.js`
 runs in every page and frame before its own scripts: it hides elements and carries out the lists' scriptlets.
-WebView offers no way to block WebSockets, to see through CNAME aliases or to change response headers, so rules for those are skipped.
+WebView offers no way to block WebSockets, to see through CNAME aliases or to change response headers, so rules for those are skipped;
+Brave's list of trackers behind a site's own names stands in for the second. Of Brave's lists only what blocks is used, as its exceptions
+let a site's own ads through (`Ads.strict`). The lists and the switch each belongs to are in `Ads.DEFAULTS` in `App.kt`.
 
 `assets/shield.js` answers fingerprinting: what canvas, WebGL and offline audio give back is changed by a tiny amount which depends
 on the site and on this run of the app. Workers are out of its reach, and so are fonts, screen size, language and time zone.

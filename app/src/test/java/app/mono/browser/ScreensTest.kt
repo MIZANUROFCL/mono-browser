@@ -364,16 +364,54 @@ class ScreensTest {
             shot("bar-$style-$dark-home")
             a.tab.load(u); settle()
             assertNotNull(find(a.root, "example.com"))
-            assertEquals(style, style != "one", on(R.string.home)); assertEquals(style != "one", on(R.string.forward))
-            assertTrue(on(R.string.back) && on(R.string.tabs) && on(R.string.menu) && (on(R.string.reload) || on(R.string.stop)))
+            assertTrue(on(R.string.home)); assertEquals(style, style != "one", on(R.string.back)); assertEquals(style != "one", on(R.string.forward))
+            assertTrue( on(R.string.tabs) && on(R.string.menu) && (on(R.string.reload) || on(R.string.stop)))
             tall[style] = a.root.height - (a.contentView()!!.parent as View).bottom
             shot("bar-$style-$dark")
             if (style == "one") {
-                a.menuSheet(); settle(); assertTrue(on(R.string.home)); shot("bar-menu-$dark"); a.overlays.last().close(false)
-                a.openTab(u, private = true); settle(); assertFalse(on(R.string.home)); shot("bar-private-$dark"); a.closeTab(a.tab); settle()
+                a.menuSheet(); settle(); assertTrue(on(R.string.back)); shot("bar-menu-$dark"); a.overlays.last().close(false)
+                a.openTab(u, private = true); settle(); assertFalse(on(R.string.back)); shot("bar-private-$dark"); a.closeTab(a.tab); settle()
             }
         }
         assertTrue("$tall", tall["one"]!! < tall["slim"]!! && tall["slim"]!! < tall["tall"]!!)
         a.prefs.barTop = true; a.prefs.barStyle = "one"; a.rebuild(); settle(); assertNotNull(find(a.root, "example.com")); shot("bar-top")
+    }
+
+    @Test fun theMenuPulledUpShowsAllTools() {
+        for (dark in listOf("light", "dark")) {
+            a.prefs.theme = dark; a.rebuild(); a.menuSheet(); settle()
+            val y = a.root.height * 0.7f
+            fun all() = find(a.root, a.s(R.string.print_pdf)) != null
+            assertFalse(all()); assertNotNull(find(a.root, a.s(R.string.tools))); assertNotNull(find(a.root, a.s(R.string.settings)))
+            drag(200f, y, -60f, 900); assertFalse("a short slow drag goes back", all())
+            drag(200f, y, -150f, 90); assertTrue(all()); assertNotNull(find(a.root, a.s(R.string.settings))); shot("menu-all-$dark")
+            assertEquals(1, a.overlays.size)
+            drag(200f, y, 200f, 90); assertFalse("down makes it small first", all()); assertEquals(1, a.overlays.size)
+            drag(200f, y, -400f, 1500); assertTrue(all())
+            tap(R.string.text_size); assertNotNull(find(a.root, a.s(R.string.text_size))); backToPage()
+            a.menuSheet(); settle(); tap(R.string.all_tools); assertTrue(all()); tap(R.string.all_tools); assertFalse(all())
+            drag(200f, y, 200f, 90); assertEquals(0, a.overlays.size)
+        }
+    }
+
+    @Test fun aClosedAppStartsWithANewTab() {
+        fun again(state: android.os.Bundle? = null) { c.pause().stop(); if (state != null) c.saveInstanceState(state); c.destroy(); c = Robolectric.buildActivity(BrowserActivity::class.java); if (state != null) c.create(state).start().resume().visible() else c.setup(); settle() }
+        a.tab.load("https://one.example/"); settle()
+        again(); assertTrue(a.tab.atHome); assertEquals(2, a.tabs.size); assertEquals("https://one.example/", a.tabs[0].url)
+        again(); assertTrue(a.tab.atHome); assertEquals("empty tabs do not pile up", 2, a.tabs.size)
+        a.select(a.tabs[0]); settle()
+        again(); assertTrue(a.tab.atHome); assertEquals(2, a.tabs.size)
+        a.select(a.tabs[0]); settle()
+        again(android.os.Bundle()); assertFalse("closed by Android behind another app", a.tab.atHome)
+        a.prefs.startNew = false; again(); assertFalse(a.tab.atHome)
+    }
+
+    @Test fun newListsRespectWhatWasOff() {
+        fun saved(vararg l: Pair<String, Boolean>) { a.prefs.adLists = org.json.JSONArray(l.map { org.json.JSONObject().put("name", "x").put("url", it.first).put("on", it.second).put("updated", 0) }).toString(); a.prefs.adListsVersion = 2 }
+        val el = "https://easylist.to/easylist/"
+        saved(el + "easylist.txt" to true, el + "easyprivacy.txt" to false, el + "fanboy-social.txt" to false, "https://ublockorigin.github.io/uAssets/thirdparties/easylist-annoyances.txt" to false, "https://mine.example/l.txt" to true)
+        assertTrue(Ads.isOn(Ads.Group.ADS)); assertTrue(Ads.isOn(Ads.Group.ANNOYANCES)); assertTrue(Ads.isOn(Ads.Group.PROMOS)); assertTrue(Ads.isOn(Ads.Group.DANGER))
+        assertFalse("trackers were off", Ads.isOn(Ads.Group.TRACKERS)); assertFalse(Ads.isOn(Ads.Group.SOCIAL)); assertTrue(Ads.lists.any { it.url == "https://mine.example/l.txt" && it.enabled })
+        assertEquals(Ads.lists.size, Ads.lists.map { it.url }.toSet().size)
     }
 }

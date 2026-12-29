@@ -150,7 +150,7 @@ class SafariTest {
     }
 
     @Test fun theCacheLeavesRoomOnThePhone() {
-        assertEquals(0L, WebCache.quota(0, 1L shl 40)); assertEquals(500_000_000L, WebCache.quota(500, 64_000_000_000L))
+        assertEquals(1_280_000_000L, WebCache.quota(0, 1L shl 40)); assertEquals(200_000_000L, WebCache.quota(0, 2_000_000_000L)); assertEquals(500_000_000L, WebCache.quota(500, 64_000_000_000L))
         assertEquals(100_000_000L, WebCache.quota(500, 1_000_000_000L)); assertEquals(20_000_000L, WebCache.quota(500, 5_000_000L))
         assertTrue(a.prefs.cacheSize in WebCache.SIZES)
     }

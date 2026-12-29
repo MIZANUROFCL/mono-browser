@@ -94,6 +94,8 @@ class BrowserActivity : UiActivity() {
         Extensions.load()
         Scripts.reload()
         restoreSession()
+        // Android itself may have closed the app while another one was in front; then there is a state, and the page is still wanted.
+        if (state == null && prefs.startNew) freshTab()
         buildUi()
         Extensions.start(this)
         Fast.owner = this
@@ -241,6 +243,13 @@ class BrowserActivity : UiActivity() {
             tab = tabs[o.getInt("current").coerceIn(tabs.indices)]
         }
         if (tabs.isEmpty()) { tabs.add(Tab(this, false)); tab = tabs[0]; if (prefs.homeUrl.isNotBlank()) App.ui { tab.load(prefs.homeUrl) } }
+    }
+
+    /** Puts a new tab in front of those from last time, or an empty one which is there already. */
+    private fun freshTab() {
+        if (tab.atHome) return
+        tab = tabs.lastOrNull { it.atHome && !it.pinned && it.group.isEmpty() } ?: Tab(this, false).also { tabs.add(it) }
+        if (prefs.homeUrl.isNotBlank() && Intent.ACTION_MAIN == intent.action) App.ui { tab.load(prefs.homeUrl) }
     }
 
     fun exit() {
@@ -453,7 +462,7 @@ class BrowserActivity : UiActivity() {
     /** Whether the row stands as for a page; null when it is new. */
     private var shaped: Boolean? = null
 
-    /** In one row a page shows its address between fewer buttons; the home page has room for all of them. */
+    /** In one row a page shows its address between Home, the tabs and the menu; the home page has room for all of them. */
     private fun shapeRow() {
         val site = !tab.atHome
         if (!oneRow || shaped == site) return
@@ -461,7 +470,7 @@ class BrowserActivity : UiActivity() {
         navRow.setPadding(dp(if (site) 6 else 8), 0, dp(if (site) 6 else 8), 0)
         for (i in 0 until navRow.childCount) navRow.getChildAt(i).let { v ->
             if (v === addressRow) return@let
-            v.visibility = if (site && (i == 1 || i == 2)) View.GONE else View.VISIBLE
+            v.visibility = if (site && i < 2) View.GONE else View.VISIBLE
             v.layoutParams = if (site) lp(dp(44), navTall) else lp(0, navTall, 1f)
         }
         if (site) { pill.alpha = 0f; pill.scaleX = 0.94f; pill.animate().alpha(1f).scaleX(1f).setDuration(260).setInterpolator(ARRIVE) }
@@ -847,7 +856,7 @@ class BrowserActivity : UiActivity() {
 
     fun goHome() { if (prefs.homeUrl.isNotBlank() && !tab.private) tab.load(prefs.homeUrl) else if (!tab.atHome) { tab.capture(); tab.goHome(); showBars(); arrive(0) } }
 
-    private fun goBack() {
+    fun goBack() {
         if (tab.back()) return
         if (tab.parent != null) closeTab(tab)
     }

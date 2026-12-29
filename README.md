@@ -1,5 +1,7 @@
 # Mono Browser
 
+*On your phone it is simply called **Mono**.*
+
 A light, monochrome web browser for Android with ad blocking, Chrome extensions and a VPN that stays inside the browser.
 It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or newer.
 
@@ -12,11 +14,11 @@ It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or 
 
 ## Features
 
-- **Ad blocking:** ads, trackers, cookie notices, pop-ups and "turn off your ad blocker" messages, with lists such as EasyList and uBlock Origin's, your own rules, and an element picker.
+- **Ad blocking:** ads, trackers, cookie notices, pop-ups and "turn off your ad blocker" messages, with lists from EasyList, uBlock Origin, Brave, AdGuard and URLhaus, your own rules, and an element picker.
 - **VPN inside the browser:** add your own WireGuard server (`.conf` file, QR code or text). Only the browser's traffic goes through it, Android asks for no permission, and other apps are not touched. No server is included.
 - **Chrome extensions:** from the Chrome Web Store or a `.crx`/`.zip` file. Not every extension works; the limits are in [docs/CODE.md](docs/CODE.md).
 - **Tabs:** groups, pinning, swiping, a quick look at a link without opening it, and private tabs which can be locked with a fingerprint.
-- **Toolbar:** one slim row that shrinks while you scroll, or two rows if you prefer.
+- **Toolbar:** one slim row that shrinks while you scroll, a menu you pull up for all tools, or two rows if you prefer.
 - **Your look:** light and dark, themes from your own picture and colour, and tools in the order you like.
 - **Privacy:** fingerprinting protection, tracking codes cut from links, third-party cookies blocked, HTTPS first, permissions per site, a weekly report.
 - **Passwords and autofill:** kept encrypted on the phone, with CSV import and export.

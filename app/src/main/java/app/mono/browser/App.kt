@@ -133,32 +133,57 @@ object Ads {
     class FilterList(val name: String, val url: String, var enabled: Boolean, var updated: Long)
 
     /** What the switches in the settings stand for. Each turns its lists on and off together. */
-    enum class Group { ADS, TRACKERS, COOKIES, ANNOYANCES, REGIONAL, EXTRA }
+    enum class Group { ADS, TRACKERS, DANGER, COOKIES, PROMOS, ANNOYANCES, REGIONAL, SOCIAL, CHAT, AI, SHORTS, EXTRA }
 
     private const val U = "https://ublockorigin.github.io/uAssets/"
     private const val E = "https://easylist.to/easylist/"
+    private const val B = "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/"
+    private const val F = "https://raw.githubusercontent.com/easylist/easylist/master/fanboy-addon/"
     private const val EXPIRES = 4 * 86400_000L
 
-    private class Default(val group: Group, val name: String, val url: String, val on: Boolean = true)
+    private class Default(val group: Group, val name: String, val url: String, val on: Boolean = true, val change: (String) -> String? = { it })
+
+    /** Brave leaves a site's own ads alone, for which some of its lists have exceptions. We only want what they block. */
+    private fun strict(l: String) = l.takeIf { !it.startsWith("@@") && "#@#" !in it }
+
+    /** Trackers behind a name of the site's own. Pages and forms from there may still open. */
+    private fun quiet(l: String) = if (l.startsWith("||") && l.endsWith("^")) "$l\$script,image,xhr,ping" else null
+
+    /** Sites which spread malware should not open either. */
+    private fun whole(l: String) = if (l.startsWith("||") && l.endsWith("^")) "$l\$all" else l
 
     private val DEFAULTS = listOf(
         Default(Group.ADS, "EasyList", E + "easylist.txt"),
         Default(Group.ADS, "uBlock filters", U + "filters/filters.min.txt"),
         Default(Group.ADS, "uBlock – Quick fixes", U + "filters/quick-fixes.txt"),
         Default(Group.ADS, "uBlock – Unbreak", U + "filters/unbreak.txt"),
-        Default(Group.ADS, "uBlock – Badware risks", U + "filters/badware.txt"),
+        Default(Group.ADS, "Brave – Sites' own ads", B + "brave-firstparty.txt", change = ::strict),
+        Default(Group.ADS, "Brave – Sites' own ads, regional", B + "brave-firstparty-regional.txt", change = ::strict),
+        Default(Group.ADS, "Brave – Extra rules", B + "brave-specific.txt", change = ::strict),
+        Default(Group.ADS, "AdGuard Mobile Ads", "https://filters.adtidy.org/extension/ublock/filters/11.txt"),
+        Default(Group.ADS, "Peter Lowe's hosts", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext"),
+        Default(Group.DANGER, "uBlock – Badware risks", U + "filters/badware.txt"),
+        Default(Group.DANGER, "URLhaus – Malware sites", "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt", change = ::whole),
+        Default(Group.DANGER, "uBlock – Resource abuse", U + "filters/resource-abuse.txt"),
         Default(Group.TRACKERS, "EasyPrivacy", E + "easyprivacy.txt"),
         Default(Group.TRACKERS, "uBlock – Privacy", U + "filters/privacy.txt"),
+        Default(Group.TRACKERS, "Brave – Hidden trackers", B + "brave-firstparty-cname.txt", change = ::quiet),
         Default(Group.COOKIES, "EasyList – Cookie notices", U + "thirdparties/easylist-cookies.txt"),
         Default(Group.COOKIES, "uBlock – Cookie notices", U + "filters/annoyances-cookies.txt"),
-        Default(Group.ANNOYANCES, "EasyList – Annoyances", U + "thirdparties/easylist-annoyances.txt", false),
-        Default(Group.ANNOYANCES, "uBlock – Annoyances", U + "filters/annoyances-others.txt", false),
-        Default(Group.ANNOYANCES, "Fanboy – Social buttons", E + "fanboy-social.txt", false),
+        Default(Group.COOKIES, "Brave – Cookie notices", B + "brave-cookie-specific.txt"),
+        Default(Group.PROMOS, "EasyList – App notices", U + "thirdparties/easylist-notifications.txt"),
+        Default(Group.PROMOS, "EasyList – Newsletters", U + "thirdparties/easylist-newsletters.txt"),
+        Default(Group.PROMOS, "Fanboy – Get the app", "https://secure.fanboy.co.nz/fanboy-mobile-notifications.txt"),
+        Default(Group.ANNOYANCES, "EasyList – Annoyances", U + "thirdparties/easylist-annoyances.txt"),
+        Default(Group.ANNOYANCES, "uBlock – Annoyances", U + "filters/annoyances-others.txt"),
+        // These take away things which some people came for, so they wait to be asked.
+        Default(Group.SOCIAL, "Fanboy – Social buttons", E + "fanboy-social.txt", false),
         Default(Group.REGIONAL, "IndianList (বাংলা, हिन्दी …)", "https://easylist-downloads.adblockplus.org/indianlist.txt"),
-        Default(Group.EXTRA, "AdGuard Mobile Ads", "https://filters.adtidy.org/extension/ublock/filters/11.txt", false),
-        Default(Group.EXTRA, "Peter Lowe's hosts", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext", false),
+        Default(Group.CHAT, "Fanboy – Chat boxes", F + "fanboy_chatapps_third-party.txt", false),
+        Default(Group.AI, "Fanboy – AI suggestions", F + "fanboy_ai_suggestions.txt", false),
+        Default(Group.SHORTS, "Brave – YouTube Shorts", B + "yt-shorts.txt", false),
     )
-    private const val DEFAULTS_VERSION = 2
+    private const val DEFAULTS_VERSION = 3
 
     @Volatile var filters = FilterSet.of() ; private set
     @Volatile var user = FilterSet.of() ; private set
@@ -174,8 +199,12 @@ object Ads {
             val p = App.prefs
             val saved = if (p.adLists.isEmpty()) emptyList() else JSONArray(p.adLists).objects().map { FilterList(it.getString("name"), it.getString("url"), it.getBoolean("on"), it.getLong("updated")) }
             if (saved.isNotEmpty() && p.adListsVersion >= DEFAULTS_VERSION) return saved
-            // First run, or an update of the app brought new lists. What the user added stays, and so does EasyList if it was turned off.
-            val all = DEFAULTS.map { d -> val old = saved.firstOrNull { it.url == d.url }; FilterList(d.name, d.url, if (d.name == "EasyList" && old != null) old.enabled else d.on || old?.enabled == true, old?.updated ?: 0) } +
+            // First run, or an update of the app brought new lists. What the user added stays, and so does what was turned off.
+            fun off(g: Group) = saved.filter { l -> DEFAULTS.any { it.group == g && it.url == l.url && it.url !in WERE_OFF } }.let { l -> l.isNotEmpty() && l.none { it.enabled } }
+            val all = DEFAULTS.map { d ->
+                val old = saved.firstOrNull { it.url == d.url }
+                FilterList(d.name, d.url, if (old != null && (old.enabled || d.name == "EasyList" || p.adListsVersion == 2 && d.url !in WERE_OFF)) old.enabled else d.on && !(p.adListsVersion == 2 && off(d.group)), old?.updated ?: 0)
+            } +
                 saved.filter { l -> DEFAULTS.none { it.url == l.url } && (l.enabled || l.url !in RETIRED) }
             lists = all
             p.adListsVersion = DEFAULTS_VERSION
@@ -184,6 +213,10 @@ object Ads {
         set(v) {
             App.prefs.adLists = JSONArray(v.map { JSONObject().put("name", it.name).put("url", it.url).put("on", it.enabled).put("updated", it.updated) }).toString()
         }
+
+    /** What version 2 had but left off, so that being off says nothing about what the user wants. */
+    private val WERE_OFF = setOf(U + "thirdparties/easylist-annoyances.txt", U + "filters/annoyances-others.txt", E + "fanboy-social.txt",
+        "https://filters.adtidy.org/extension/ublock/filters/11.txt", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext")
 
     private val RETIRED = setOf("https://filters.adtidy.org/extension/chromium/filters/11.txt", E + "fanboy-annoyance.txt")
 
@@ -215,7 +248,10 @@ object Ads {
             val b = FilterSet.Builder(out)
             for (l in on) file(l).bufferedReader().useLines(b::scan)
             App.ctx.assets.open("ads.txt").bufferedReader().use { b.read(it, FilterSet.UBLOCK) }
-            for (l in on) file(l).bufferedReader().use { b.read(it, if (l.url.startsWith(U)) FilterSet.UBLOCK else FilterSet.OTHERS) }
+            for (l in on) {
+                val change = DEFAULTS.firstOrNull { it.url == l.url }?.change
+                file(l).bufferedReader().useLines { b.read(if (change == null) it else it.mapNotNull(change), if (l.url.startsWith(U) || l.url.startsWith(B)) FilterSet.UBLOCK else FilterSet.OTHERS) }
+            }
             b.finish()
         }
         keyFile.delete()
@@ -261,8 +297,8 @@ object Ads {
     /** Whether ads are blocked on this page at all. */
     fun activeOn(pageUrl: String) = App.prefs.adblock && !Extensions.isPage(pageUrl) && App.prefs.site(Urls.host(pageUrl), "ads") != false && !user.pageAllowed(pageUrl) && !filters.pageAllowed(pageUrl)
 
-    fun check(url: String, pageHost: String, type: Int): FilterSet.Hit? =
-        user.check(url, pageHost, type) ?: filters.check(url, pageHost, type)?.takeIf { !user.allows(url, pageHost, type) }
+    fun check(url: String, pageHost: String, type: Int, method: String = ""): FilterSet.Hit? =
+        user.check(url, pageHost, type, method) ?: filters.check(url, pageHost, type, method)?.takeIf { !user.allows(url, pageHost, type) }
 
     /** What ads.js should do in a page or frame, as JSON. */
     fun page(url: String, topHost: String): String {

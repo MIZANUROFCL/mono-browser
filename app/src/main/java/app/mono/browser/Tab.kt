@@ -624,7 +624,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
             val h = r.requestHeaders
             if (adsOn) {
                 val type = FilterSet.typeOf(u, h["Accept"].orEmpty(), h["Sec-Fetch-Dest"].orEmpty())
-                Ads.check(u, pageHost, type)?.let { blockedOne(u); return Ads.answer(it, type, h["Origin"]) }
+                Ads.check(u, pageHost, type, r.method.orEmpty())?.let { blockedOne(u); return Ads.answer(it, type, h["Origin"]) }
             }
             if (!private) FilterSet.typeOf(u, h["Accept"].orEmpty(), h["Sec-Fetch-Dest"].orEmpty()).let { type -> Extensions.check(u, pageHost, type)?.let { blockedOne(u); return Ads.answer(it, type, h["Origin"]) } }
             if (resources.size < 800) resources.add(u)

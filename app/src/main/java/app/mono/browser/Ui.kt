@@ -2,6 +2,8 @@ package app.mono.browser
 
 import java.util.Locale
 import android.content.res.Resources
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.StateListAnimator
@@ -392,17 +394,27 @@ abstract class UiActivity : Activity() {
 
             override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) { y0 = e.rawY; drag = false; canDrag = if (fill != null) e.y < fill.top else !scroll.canScrollVertically(-1) }
-                if (e.actionMasked == MotionEvent.ACTION_MOVE && canDrag && e.rawY - y0 > ViewConfiguration.get(context).scaledTouchSlop) { drag = true; y0 = e.rawY }
+                if (e.actionMasked == MotionEvent.ACTION_MOVE && !drag) {
+                    val slop = ViewConfiguration.get(context).scaledTouchSlop
+                    if (canDrag && e.rawY - y0 > slop || shelf != null && open < room && y0 - e.rawY > slop) { drag = true; canDrag = true; y0 = e.rawY; hold() }
+                }
                 return drag
             }
 
             override fun onTouchEvent(e: MotionEvent): Boolean {
                 if (!canDrag) return true
                 when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> y0 = e.rawY
-                    MotionEvent.ACTION_MOVE -> if (!closed) { animate().cancel(); scrim.animate().cancel(); translationY = maxOf(0f, e.rawY - y0); scrim.alpha = 1 - translationY / height }
+                    MotionEvent.ACTION_DOWN -> { y0 = e.rawY; hold() }
+                    MotionEvent.ACTION_MOVE -> if (!closed) {
+                        animate().cancel(); scrim.animate().cancel()
+                        // Up shows more. Down first takes that back; only a sheet which was small to begin with follows the finger away.
+                        val to = openFrom - (e.rawY - y0)
+                        if (shelf != null) stretch(to.coerceIn(0f, room))
+                        translationY = if (openFrom > 0f) 0f else maxOf(0f, -to)
+                        scrim.alpha = 1 - translationY / height }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (!closed) {
                         val v = speed?.run { computeCurrentVelocity(1000); yVelocity } ?: 0f
+                        if (shelf != null && translationY == 0f && (open > 0f || openFrom > 0f)) { settle(if (v < -dp(300)) true else if (v > dp(300)) false else open > room / 2); return true }
                         val away = e.actionMasked == MotionEvent.ACTION_UP && translationY > 0 && (v > dp(700) || translationY > height * 0.3f && v > -dp(300))
                         if (away) { flung = v; close() } else { animate().translationY(0f).setDuration(360).setInterpolator(ARRIVE); scrim.animate().alpha(1f).setDuration(200) }
                     }
@@ -423,6 +435,39 @@ abstract class UiActivity : Activity() {
             if (head != null) addView(head)
             if (fill != null) addView(fill, lp(MATCH, 0, 1f)) else addView(scroll.apply { addView(body) }, lp(MATCH, WRAP, 1f))
         }
+        // What a sheet has more to show when it is pulled up.
+        private var shelf: Shelf? = null
+        private var open = 0f
+        private var openFrom = 0f
+        private var room = 0f
+        private var settling: ValueAnimator? = null
+
+        /** Keeps [v] below the body until the sheet is pulled up, and [foot] always in sight under both. */
+        fun more(v: View, foot: View) {
+            shelf = Shelf(v).also { body.addView(it, lp(MATCH, WRAP)) }
+            panel.addView(foot)
+            panel.getChildAt(0).run { contentDescription = s(R.string.all_tools); setOnClickListener { settle(open == 0f) } }
+        }
+
+        private fun hold() { settling?.cancel(); openFrom = open; if (open > 0f) shelf?.high = open.toInt() }
+
+        private fun stretch(to: Float) { if (to != open) { open = to; shelf?.run { high = to.toInt(); show(to / room) } } }
+
+        private fun settle(up: Boolean) {
+            if (shelf == null) return
+            settling = ValueAnimator.ofFloat(open, if (up) room else 0f).setDuration(340).apply {
+                interpolator = ARRIVE
+                var off = false
+                addUpdateListener { stretch(it.animatedValue as Float) }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationCancel(x: Animator) { off = true }
+                    // What did not fit on the screen can now be scrolled to.
+                    override fun onAnimationEnd(x: Animator) { if (!off && up) shelf?.run { high = full } }
+                })
+                start()
+            }
+        }
+
         private var flung = 0f
         override val view = FrameLayout(this@UiActivity).apply {
             addView(scrim, flp(MATCH, MATCH))
@@ -436,6 +481,11 @@ abstract class UiActivity : Activity() {
             scrim.animate().alpha(1f).setDuration(260)
             panel.visibility = View.INVISIBLE
             panel.post {
+                shelf?.run {
+                    room = minOf(full.toFloat(), view.height * 0.9f - view.paddingTop * 0.9f - panel.height)
+                    // On a low screen there is nothing to pull up, so everything is there from the start.
+                    if (room < dp(60)) { high = full; show(1f); shelf = null }
+                }
                 panel.translationY = panel.height.toFloat()
                 panel.visibility = View.VISIBLE
                 panel.animate().translationY(0f).setDuration(420).setInterpolator(ARRIVE).withLayer()
@@ -455,6 +505,24 @@ abstract class UiActivity : Activity() {
             scrim.animate().alpha(0f).setDuration(time)
             panel.animate().translationY(panel.height.toFloat()).setDuration(time).setInterpolator(if (flung > 0) DecelerateInterpolator(1.2f) else EASE).withLayer().withEndAction(done)
         }
+    }
+
+    /** Shows as much of [v] as it is [high], without laying it out again. */
+    private class Shelf(private val v: View) : ViewGroup(v.context) {
+        var high = 0
+            set(x) { if (field != x) { field = x; requestLayout() } }
+        val full get() = v.measuredHeight
+
+        init { addView(v); show(0f) }
+
+        fun show(part: Float) { v.alpha = part.coerceIn(0f, 1f); v.visibility = if (part > 0f) VISIBLE else INVISIBLE }
+
+        override fun onMeasure(w: Int, h: Int) {
+            v.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            setMeasuredDimension(MeasureSpec.getSize(w), high)
+        }
+
+        override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) = v.layout(0, 0, r - l, v.measuredHeight)
     }
 
     /** Full-screen page with a title bar. */

@@ -163,12 +163,13 @@ class MediaService : Service() {
 
 /** What pages leave on the phone so that they need not be loaded again. */
 object WebCache {
-    /** In megabytes; 0 leaves it to the WebView, which on most phones takes little. */
+    /** In megabytes; 0 goes by the free space, up to what Chrome takes at most. */
+    private const val MOST = 1280
     val SIZES = listOf(0, 100, 250, 500, 1000, 2000)
     val possible get() = supports(WebViewFeature.MULTI_PROFILE) && supports(WebViewFeature.HTTP_CACHE_MANAGER)
 
     /** A single file may take an eighth of the cache, so a small one never holds a video. */
-    fun quota(mb: Int, free: Long) = if (mb == 0) 0L else minOf(mb * 1_000_000L, maxOf(20_000_000L, free / 10))
+    fun quota(mb: Int, free: Long) = minOf((if (mb == 0) MOST else mb) * 1_000_000L, maxOf(20_000_000L, free / 10))
 
     fun apply() = App.io({ quota(App.prefs.cacheSize, App.ctx.cacheDir.usableSpace + size()) }) { if (it != null) set(it) }
 
@@ -178,8 +179,7 @@ object WebCache {
         runCatching {
             val c = ProfileStore.getInstance().getProfile(androidx.webkit.Profile.DEFAULT_PROFILE_NAME)!!.httpCache
             // Every change makes the WebView go through all its files, so small ones are not worth it.
-            if (want == 0L) { if (!c.isUsingDefaultQuota) c.useDefaultQuota() }
-            else if (c.isUsingDefaultQuota || kotlin.math.abs(c.quotaBytes - want) > want / 5) c.quotaBytes = want
+            if (c.isUsingDefaultQuota || kotlin.math.abs(c.quotaBytes - want) > want / 5) c.quotaBytes = want
         }
     }
 

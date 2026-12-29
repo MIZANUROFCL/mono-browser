@@ -181,6 +181,8 @@ class FilterSet private constructor(private val index: LongBuffer, private val t
             var notTo: List<String>? = null
             var important = false
             var matchCase = false
+            var methods: List<String>? = null
+            var notMethods: List<String>? = null
             var cosmetic = 0
             var redirect: String? = null
             var redirectOnly = false
@@ -199,6 +201,7 @@ class FilterSet private constructor(private val index: LongBuffer, private val t
                         name == "~third-party" || name == "~3p" || name == "first-party" || name == "1p" || name == "strict1p" -> party = -1
                         name == "important" -> important = true
                         name == "match-case" -> matchCase = true
+                        name == "method" -> domains(value).let { methods = it.first; notMethods = it.second }
                         name == "domain" || name == "from" -> domains(value).let { include = it.first; exclude = it.second }
                         name == "to" -> domains(value).let { to = it.first; notTo = notTo.orEmpty().plus(it.second.orEmpty()).ifEmpty { null } }
                         name == "denyallow" -> notTo = notTo.orEmpty().plus(value.lowercase().split('|')).ifEmpty { null }
@@ -221,7 +224,7 @@ class FilterSet private constructor(private val index: LongBuffer, private val t
             val mask = if (types != 0) types and notTypes.inv() else ALL and notTypes.inv()
             // "@@…$document" in Adblock Plus switches blocking off on the page; in uBlock lists it only lets the page itself load.
             fun rule(p: String, ha: Boolean = false, sa: Boolean = false, ea: Boolean = false, re: Regex? = null) =
-                Rule(p, ha, sa, ea, re, mask, party, include, exclude, to, notTo, important, exception, cosmetic, redirect, redirectOnly, exception && mask and DOCUMENT != 0 && source != UBLOCK)
+                Rule(p, ha, sa, ea, re, mask, party, include, exclude, to, notTo, important, exception, cosmetic, redirect, redirectOnly, exception && mask and DOCUMENT != 0 && source != UBLOCK, methods, notMethods)
             if (s.length > 1 && s.startsWith("/") && s.endsWith("/")) {
                 val re = runCatching { if (matchCase) Regex(s.substring(1, s.length - 1)) else Regex(s.substring(1, s.length - 1), RegexOption.IGNORE_CASE) }.getOrNull() ?: return null
                 return rule("", re = re)
@@ -259,10 +262,13 @@ class FilterSet private constructor(private val index: LongBuffer, private val t
         val redirect: String?,
         val redirectOnly: Boolean,
         val wholePage: Boolean,
+        val methods: List<String>?,
+        val notMethods: List<String>?,
     ) {
         fun matches(q: Request, type: Int): Boolean {
             if (types and type == 0) return false
             if (party == 1 && !q.third || party == -1 && q.third) return false
+            if (methods != null && q.method !in methods || notMethods != null && (q.method.isEmpty() || q.method in notMethods)) return false
             if (include != null && include.none { it in q.pageNames }) return false
             if (exclude != null && exclude.any { it in q.pageNames }) return false
             if (to != null && to.none { it in q.hostNames }) return false
@@ -315,7 +321,7 @@ class FilterSet private constructor(private val index: LongBuffer, private val t
         }
     }
 
-    private class Request(val raw: String, pageHost: String) {
+    private class Request(val raw: String, pageHost: String, val method: String = "") {
         val url = raw.lowercase()
         val host = Urls.host(url)
         val third = Urls.isThirdParty(host, pageHost)
@@ -529,8 +535,8 @@ class FilterSet private constructor(private val index: LongBuffer, private val t
     private fun allowed(q: Request, type: Int): Boolean { each(ALLOW, q, type) { return true }; return false }
 
     /** The block for a request by a page on [pageHost], or null if it may go ahead. */
-    fun check(url: String, pageHost: String, type: Int): Hit? {
-        val q = Request(url, pageHost)
+    fun check(url: String, pageHost: String, type: Int, method: String = ""): Hit? {
+        val q = Request(url, pageHost, method.lowercase())
         var hit: Rule? = null
         each(BLOCK, q, type) { if (hit == null || it.important) hit = it }
         val h = hit ?: return null

@@ -197,6 +197,12 @@ class LogicTest {
         for (u in fine) assertFalse(u, f.shouldBlock(u, "news.com", s))
     }
 
+    @Test fun rulesForOneMethod() {
+        val f = FilterSet.of("||a.com^\$method=post", "||b.com^\$method=~get")
+        fun hit(h: String, m: String) = f.check("https://$h/x", "n.com", FilterSet.XHR, m) != null
+        assertEquals(listOf(true, false, false, true, false), listOf(hit("a.com", "POST"), hit("a.com", "GET"), hit("a.com", ""), hit("b.com", "POST"), hit("b.com", "GET")))
+    }
+
     @Test fun pathologicalPatternStaysFast() {
         val f = filters("a*b*a*b*a*b*a*b*c\$image")
         val t = System.nanoTime()

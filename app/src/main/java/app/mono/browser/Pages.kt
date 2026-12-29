@@ -301,6 +301,7 @@ private fun BrowserActivity.searchSettings(): Unit = settings(R.string.search, {
 
 private fun BrowserActivity.browsingSettings(): Unit = settings(R.string.browsing, { browsingSettings() }) {
     addView(toggleRow(R.drawable.ic_square_stack, s(R.string.restore_tabs), null, prefs.restoreTabs) { prefs.restoreTabs = it })
+    addView(toggleRow(R.drawable.ic_plus, s(R.string.start_new), s(R.string.start_new_sub), prefs.startNew) { prefs.startNew = it })
     addView(toggleRow(R.drawable.ic_headphones, s(R.string.background_play), s(R.string.background_play_sub), prefs.backgroundPlay) { prefs.backgroundPlay = it })
     if (WebCache.possible) addView(option(R.drawable.ic_hard_drive, R.string.cache_size, WebCache.SIZES.map { if (it == 0) s(R.string.automatic) else android.text.format.Formatter.formatShortFileSize(context, it * 1_000_000L) }, { WebCache.SIZES.indexOf(prefs.cacheSize) }) { prefs.cacheSize = WebCache.SIZES[it]; WebCache.apply() })
     addView(row(R.drawable.ic_hard_drive, s(R.string.cache_used), "…") { r -> clearData(history = false, cookies = false, cache = true); r.sub.text = s(R.string.deleted) }.also { r ->
@@ -358,14 +359,21 @@ private fun BrowserActivity.adSettings(): Unit = settings(R.string.ad_block, { a
     addView(toggleRow(R.drawable.ic_shield_check, s(R.string.ad_block), s(R.string.ads_blocked_total, prefs.blockedTotal.toString()), prefs.adblock) { prefs.adblock = it; dim() })
     part(header(s(R.string.what_to_block)))
     fun group(icon: Int, title: Int, sub: Int, g: Ads.Group) = part(toggleRow(icon, s(title), s(sub), Ads.isOn(g)) { on -> Ads.turn(g, on); listsChanged(on) })
-    group(R.drawable.ic_ban, R.string.block_ads, R.string.block_ads_sub, Ads.Group.ADS)
+    group(R.drawable.ic_shield, R.string.block_ads, R.string.block_ads_sub, Ads.Group.ADS)
     group(R.drawable.ic_radar, R.string.block_trackers, R.string.block_trackers_sub, Ads.Group.TRACKERS)
+    group(R.drawable.ic_ban, R.string.block_danger, R.string.block_danger_sub, Ads.Group.DANGER)
     group(R.drawable.ic_cookie, R.string.block_cookie_notices, R.string.block_cookie_notices_sub, Ads.Group.COOKIES)
+    group(R.drawable.ic_smartphone, R.string.block_promos, R.string.block_promos_sub, Ads.Group.PROMOS)
     group(R.drawable.ic_bell_off, R.string.block_annoyances, R.string.block_annoyances_sub, Ads.Group.ANNOYANCES)
     group(R.drawable.ic_languages, R.string.block_regional, R.string.block_regional_sub, Ads.Group.REGIONAL)
     part(toggleRow(R.drawable.ic_external_link, s(R.string.block_popups), s(R.string.block_popups_sub), prefs.blockPopups) { prefs.blockPopups = it })
     part(toggleRow(R.drawable.ic_code, s(R.string.ad_scripts), s(R.string.ad_scripts_sub), prefs.adScripts) { prefs.adScripts = it })
     part(toggleRow(R.drawable.ic_eye_off, s(R.string.ad_hide), s(R.string.ad_hide_sub), prefs.adHide) { prefs.adHide = it })
+    part(header(s(R.string.block_more)))
+    group(R.drawable.ic_share_2, R.string.block_social, R.string.block_social_sub, Ads.Group.SOCIAL)
+    group(R.drawable.ic_headphones, R.string.block_chat, R.string.block_chat_sub, Ads.Group.CHAT)
+    group(R.drawable.ic_zap, R.string.block_ai, R.string.block_ai_sub, Ads.Group.AI)
+    group(R.drawable.ic_film, R.string.block_shorts, R.string.block_shorts_sub, Ads.Group.SHORTS)
     part(header(s(R.string.advanced)))
     part(row(R.drawable.ic_file_text, s(R.string.filter_lists), s(R.string.filter_lists_sub, Ads.lists.count { it.enabled })) { listSettings() })
     part(row(R.drawable.ic_pencil, s(R.string.my_rules), s(R.string.my_rules_sub)) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Mono Browser</string>
+    <string name="app_name" translatable="false">Mono</string>
     <!-- Other apps show this one in the phone's language, so it has only the main one. -->
     <string name="search_label" translatable="false">Search</string>
     <string name="accent">Accent colour</string>
@@ -191,6 +191,9 @@
     <string name="remove_image">Remove picture</string>
     <string name="reopen_tab">Reopen closed tab</string>
     <string name="resources">Page media</string>
+    <string name="start_new">Start with a new tab</string>
+    <string name="start_new_sub">After the app was closed; your other tabs stay</string>
+    <string name="all_tools">Show all tools</string>
     <string name="restore_tabs">Reopen tabs when the app starts</string>
     <string name="restored">Backup restored</string>
     <string name="rule_added">Blocked</string>
@@ -292,13 +295,26 @@
     <string name="loading">Loading…</string>
     <string name="what_to_block">What to block</string>
     <string name="block_ads">Ads</string>
-    <string name="block_ads_sub">Banners, video ads and harmful sites</string>
+    <string name="block_ads_sub">Banners, video ads and sponsored posts</string>
     <string name="block_trackers">Trackers</string>
     <string name="block_trackers_sub">Scripts which follow you from site to site</string>
     <string name="block_cookie_notices">Cookie notices</string>
     <string name="block_cookie_notices_sub">“Accept cookies” boxes</string>
     <string name="block_annoyances">Other annoyances</string>
-    <string name="block_annoyances_sub">Newsletter and app boxes, social buttons</string>
+    <string name="block_annoyances_sub">Boxes and banners in the way of the page</string>
+    <string name="block_danger">Dangerous sites</string>
+    <string name="block_danger_sub">Malware, scams and hidden mining</string>
+    <string name="block_promos">App and newsletter boxes</string>
+    <string name="block_promos_sub">“Get the app” and “Sign up” requests</string>
+    <string name="block_more">More to block</string>
+    <string name="block_social">Social buttons</string>
+    <string name="block_social_sub">Like and share buttons</string>
+    <string name="block_chat">Chat boxes</string>
+    <string name="block_chat_sub">Support chats in the corner of a page</string>
+    <string name="block_ai">AI suggestions</string>
+    <string name="block_ai_sub">Such as AI answers above search results</string>
+    <string name="block_shorts">YouTube Shorts</string>
+    <string name="block_shorts_sub">Hidden on YouTube’s pages</string>
     <string name="block_regional">Bengali and Indian sites</string>
     <string name="block_regional_sub">Extra rules for ads on them</string>
     <string name="block_popups_sub">And tabs which turn into ads</string>

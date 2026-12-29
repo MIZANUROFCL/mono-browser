@@ -62,6 +62,7 @@ class Prefs(ctx: Context) {
     var userAgent by Str("default") // default, desktop, iphone, custom
     var customAgent by Str("")
     var restoreTabs by Bool(true)
+    var startNew by Bool(true)
     var blockPopups by Bool(true)
     var forceZoom by Bool(true)
     var askOpenApp by Bool(true) // only read, for those who switched it off; see Permit
@@ -77,7 +78,7 @@ class Prefs(ctx: Context) {
     var pageZooms by Str("{}") // host to percent
     var showExtensions by Bool(true)
 
-    var cacheSize by Num(500) // megabytes, or 0 for what the WebView thinks right
+    var cacheSize by Num(0) // megabytes, or 0 to go by the free space
     var backgroundPlay by Bool(true)
 
     // Privacy

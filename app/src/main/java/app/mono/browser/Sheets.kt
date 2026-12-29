@@ -132,16 +132,17 @@ fun BrowserActivity.menuSheet() {
             addView(icon(R.drawable.ic_star, if (saved != null) t.accent else t.text, label = s(if (saved != null) R.string.edit_bookmark else R.string.add_bookmark)) { sh.close(); editBookmark(saved, tab.title, tab.url) }, lp(dp(48), dp(48)))
         })
         extensionRow(sh)?.let { addView(it) }
-        addView(grid(arranged().first, sh))
+        val (menu, tools) = arranged()
+        addView(grid(menu, sh))
         if (web) extensionItems(this, sh, listOf("page", "action"), tab, null, null)
-        addView(line {
+        sh.more(column { addView(header(s(R.string.tools))); addView(grid(tools, sh)) }, line {
             setPadding(dp(18), dp(6), dp(18), 0)
             // Settings sits where the menu button is, so that a double tap there does not leave the app.
             addView(icon(R.drawable.ic_log_out, t.text2, label = s(R.string.exit)) { sh.close(); exit() }, lp(dp(48), dp(48)))
             addView(icon(R.drawable.ic_layout_grid, t.text2, label = s(R.string.arrange)) { sh.close(); arrangePage() }, lp(dp(48), dp(48)))
             // One row at the bottom has no room for these.
             if (page && prefs.barStyle == "one" && !prefs.barTop) {
-                addView(icon(R.drawable.ic_house, t.text2, label = s(R.string.home)) { sh.close(); goHome() }, lp(dp(48), dp(48)))
+                addView(icon(R.drawable.ic_arrow_left, t.text2, label = s(R.string.back)) { sh.close(); goBack() }.apply { isEnabled = tab.canBack; alpha = if (isEnabled) 1f else 0.35f }, lp(dp(48), dp(48)))
                 addView(icon(R.drawable.ic_arrow_right, t.text2, label = s(R.string.forward)) { sh.close(); tab.forward() }.apply { isEnabled = tab.canForward; alpha = if (isEnabled) 1f else 0.35f }, lp(dp(48), dp(48)))
             }
             addView(View(context), lp(0, 1, 1f))
