@@ -1,0 +1,2 @@
+(function(){var F=function(){};F.prototype={check:function(){},clearEvent:function(){},setOption:function(){},emitEvent:function(){return this},on:function(d,f){if(!d&&f)f();return this},onDetected:function(){return this},onNotDetected:function(f){f&&f();return this}};
+['FuckAdBlock','BlockAdBlock','SniffAdBlock'].forEach(function(k){window[k]=F});['fuckAdBlock','blockAdBlock','sniffAdBlock'].forEach(function(k){window[k]=new F()})})();

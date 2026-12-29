@@ -1,0 +1,92 @@
+# Mono Browser
+
+A light, monochrome web browser for Android with ad blocking, Chrome extensions and a VPN that stays inside the browser.
+It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or newer.
+
+[**Download the latest APK**](https://github.com/MIZANUROFCL/mono-browser/releases/latest) · [বাংলায় পড়ুন](README.bn.md) · [How the code works](docs/CODE.md)
+
+| | | |
+| --- | --- | --- |
+| ![Home page](docs/screens/home.png) | ![Dark home page](docs/screens/dark.png) | ![Tab groups](docs/screens/groups.png) |
+| ![Ad block settings](docs/screens/adblock.png) | ![VPN page](docs/screens/vpn.png) | ![Arranging the tools](docs/screens/arrange.png) |
+
+## Features
+
+- **Ad blocking:** ads, trackers, cookie notices, pop-ups and "turn off your ad blocker" messages, with lists such as EasyList and uBlock Origin's, your own rules, and an element picker.
+- **VPN inside the browser:** add your own WireGuard server (`.conf` file, QR code or text). Only the browser's traffic goes through it, Android asks for no permission, and other apps are not touched. No server is included.
+- **Chrome extensions:** from the Chrome Web Store or a `.crx`/`.zip` file. Not every extension works; the limits are in [docs/CODE.md](docs/CODE.md).
+- **Tabs:** groups, pinning, swiping, a quick look at a link without opening it, and private tabs which can be locked with a fingerprint.
+- **Toolbar:** one slim row that shrinks while you scroll, or two rows if you prefer.
+- **Your look:** light and dark, themes from your own picture and colour, and tools in the order you like.
+- **Privacy:** fingerprinting protection, tracking codes cut from links, third-party cookies blocked, HTTPS first, permissions per site, a weekly report.
+- **Passwords and autofill:** kept encrypted on the phone, with CSV import and export.
+- **Downloads:** in up to 16 parts at once, with pause and resume.
+- **Reading:** reader mode, reading list, read aloud, translation, text size, dark pages.
+- **Tools:** user scripts, find in page, save as a file or PDF, page source, QR codes, video speed, background play, desktop site.
+
+Nearly everything has its own switch in the settings.
+
+## Install
+
+1. Download `mono-browser-<version>.apk` from the [latest release](https://github.com/MIZANUROFCL/mono-browser/releases/latest).
+2. Open it on the phone and allow your browser or file app to install apps if Android asks.
+3. Play Protect may say **App scan recommended**, because it has not seen the app before. Choose **Scan app**.
+
+New versions install over the old one and keep your data. The releases are for ARM phones, 64-bit and 32-bit.
+Every release is signed with the same key, whose certificate has this SHA-256 digest:
+
+```
+84d2a217002ee8da9497eaa2d639b07036847b350e0038379f76374893b5564e
+```
+
+Check it with `apksigner verify --print-certs mono-browser-<version>.apk`.
+
+## Privacy
+
+Mono has no account, no ads of its own and no analytics; bookmarks, history and passwords stay on the phone.
+Besides the pages you open, the app fetches filter lists from their publishers, search suggestions from a search engine while
+you type, site icons, and updates for extensions you installed. Safe Browsing and the page engine itself are part of
+Android System WebView, which Google makes and which follows Google's own terms.
+
+## Build
+
+Needs JDK 17+ and the Android SDK (platform 35). Put `sdk.dir=/path/to/sdk` in `local.properties`, then:
+
+```sh
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest    # unit tests for filters, addresses, scripts and bookmarks
+node tools/ads-test.cjs        # runs ads.js in Chromium (needs Playwright)
+node tools/saver-test.cjs      # runs saver.js in Chromium
+node tools/login-test.cjs      # runs login.js on many kinds of login pages
+node tools/shield-test.cjs     # runs shield.js and media.js in Chromium
+node tools/ext-test.cjs        # runs ext.js in Chromium against a stand-in for the app
+```
+
+With `MONO_LISTS=<dir>` the unit tests also check real filter lists from that folder (names of uBlock's own lists start with `u`).
+
+A signed release takes its key from the environment, so it never enters the repository:
+
+```sh
+MONO_KEYSTORE=/path/key.jks MONO_KEYSTORE_PASSWORD=… MONO_KEY_ALIAS=… MONO_KEY_PASSWORD=… ./gradlew assembleRelease
+```
+
+## Contributing
+
+Bug reports and ideas are welcome under [Issues](https://github.com/MIZANUROFCL/mono-browser/issues): say which phone, Android version and Mono version you
+have, and which page shows the problem. Never post VPN files, passwords or other private data there. For code, open a pull request with the unit tests passing; app text is English only.
+
+## Licence
+
+Mono Browser is free software under the [GNU General Public License, version 3](LICENSE): you may use, study, share and change it, and
+versions you hand on must stay open under the same licence. It comes without any warranty.
+
+Parts by others:
+
+| Part | Licence |
+| --- | --- |
+| [wireguard-go](https://git.zx2c4.com/wireguard-go) | [MIT](licenses/wireguard-go.txt) |
+| [gVisor](https://gvisor.dev), [btree](https://github.com/google/btree), [WireGuard for Android](https://git.zx2c4.com/wireguard-android), [ZXing](https://github.com/zxing/zxing), AndroidX, Kotlin | [Apache 2.0](licenses/apache-2.0.txt) |
+| [Go](https://go.dev) and its `x` packages | [BSD](licenses/go.txt) |
+| [Lucide](https://lucide.dev) icons | [ISC](licenses/lucide.txt) |
+
+Mono is not connected to Google, Apple, Brave, Proton or WireGuard. WireGuard is a registered trademark of Jason A. Donenfeld.

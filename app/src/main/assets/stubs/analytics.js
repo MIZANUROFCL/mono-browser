@@ -1,0 +1,6 @@
+(function(){var n=function(){},tr=new Proxy({},{get:function(t,k){return k==='get'?function(){return''}:n}}),name=window.GoogleAnalyticsObject||'ga',old=window[name];
+var ga=function(){var a=arguments,l=a[a.length-1],f=typeof l==='function'?l:l&&typeof l.hitCallback==='function'?l.hitCallback:null;if(f)setTimeout(f,1,tr)};
+ga.create=function(){return tr};ga.getByName=function(){return tr};ga.getAll=function(){return[tr]};ga.remove=n;ga.loaded=true;window[name]=ga;if(old&&Array.isArray(old.q))old.q.forEach(function(a){ga.apply(null,a)});
+window._gaq=window._gaq&&window._gaq.push&&!Array.isArray(window._gaq)?window._gaq:{push:function(){for(var i=0;i<arguments.length;i++)if(typeof arguments[i]==='function')try{arguments[i]()}catch(e){}}};
+window._gat={_getTracker:function(){return tr},_createTracker:function(){return tr},_getTrackerByName:function(){return tr},_anonymizeIp:n};
+var d=window.dataLayer;if(d&&typeof d.push==='function'){var run=function(o){if(o&&typeof o==='object'){var f=typeof o.eventCallback==='function'?o.eventCallback:o[2]&&typeof o[2].event_callback==='function'?o[2].event_callback:null;if(f)setTimeout(f,1)}};Array.prototype.slice.call(d).forEach(run);d.push=function(){Array.prototype.forEach.call(arguments,run);return Array.prototype.push.apply(d,arguments)};if(d.hide&&d.hide.end)d.hide.end()}})();

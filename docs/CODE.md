@@ -1,0 +1,61 @@
+# How the code works
+
+All sources are in `app/src/main/java/app/mono/browser`.
+
+| File | Contents |
+| --- | --- |
+| `BrowserActivity.kt` | The one activity: toolbar, address editor, navigation, permissions |
+| `Tab.kt` | One tab: WebView setup, page callbacks, script bridge, JavaScript snippets |
+| `Ui.kt` | Theme, view factories, bottom sheets, full-screen pages |
+| `Home.kt`, `Sheets.kt`, `Pages.kt`, `Downloads.kt` | Home page; menus and page tools; bookmarks, history, scripts and settings; downloads |
+| `AdBlocker.kt`, `UserScripts.kt`, `Urls.kt`, `Qr.kt`, `BookmarkHtml.kt` | Pure logic, covered by unit tests |
+| `Extensions.kt`, `ExtPackage.kt`, `ExtPages.kt` | Chrome extensions: the native side of their API, packages and manifests, screens |
+| `FastDownload.kt`, `DownloadService.kt` | Downloading over several connections, and the queue and notification around it |
+| `Logins.kt` | Saved passwords: reading CSV files of other programs, the encrypted file, which site gets what |
+| `Autofill.kt`, `assets/login.js` | Offers to save and fill in logins and personal details; their settings pages |
+| `SiteRules.kt` | Site settings: Ask first / Allow / Block for all sites and for single ones |
+| `Chromely.kt` | Reading list, closed tabs, tab menu, voice search, lock for private tabs |
+| `Safari.kt` | Features known from Safari: battery saving, privacy report, start page sections, their settings |
+| `Groups.kt` | Tab groups: cards, the strip below the page, what can be done with a group |
+| `Media.kt` | Playing in the background, the size of the cache, and what `shield.js` needs to know |
+| `QuickSearch.kt` | The row of search engines next to the address being typed |
+| `Vpn.kt` | The WireGuard servers, screens, and sending everything into the tunnel in `vpn/` |
+| `App.kt`, `Store.kt` | App-wide state, filter list updates, settings and database |
+
+Ad blocking has two halves. `AdBlocker.kt` turns the filter lists into one indexed file, which is mapped rather than loaded, and
+decides about each request; blocked scripts which pages depend on get a harmless stand-in from `assets/stubs`. `assets/ads.js`
+runs in every page and frame before its own scripts: it hides elements and carries out the lists' scriptlets.
+WebView offers no way to block WebSockets, to see through CNAME aliases or to change response headers, so rules for those are skipped.
+
+`assets/shield.js` answers fingerprinting: what canvas, WebGL and offline audio give back is changed by a tiny amount which depends
+on the site and on this run of the app. Workers are out of its reach, and so are fonts, screen size, language and time zone.
+
+Saved passwords are one file, encrypted with AES-GCM under a key which Android Keystore never gives out; it is in no backup.
+`assets/login.js` only reports fields and fills in what was tapped. Which site is asking is what WebView says, not the page, and a
+login made over HTTPS is not offered over plain HTTP. Related hosts are found without the public suffix list, so sites under a
+shared domain that `Vault.SHARED` does not know could be taken for one.
+
+`assets/saver.js` also runs first in every page and frame and does what saves power there: it hides video formats without a hardware
+decoder, holds back playback and halves the frame rate, as `Saver.flags` in `Safari.kt` says.
+
+Extensions are not something a WebView can run, so the app provides their API itself. `assets/ext.js` builds the `chrome` object for
+content scripts, background pages, pop-ups and option pages; its calls end up in `Extensions.kt`. Content scripts share the page's
+JavaScript world and are kept apart by a scope object, which is weaker than Chrome's isolated worlds: only install extensions you trust.
+What does not work: `webRequest`, changing headers, native messaging, `debugger`, `proxy`, `tabCapture`, `userScripts`, signing in with
+`identity.getAuthToken`, running scripts in frames through `scripting.executeScript`, and content scripts' own files on pages whose
+Content-Security-Policy forbids them.
+
+The VPN brings no servers: the user adds WireGuard files, for instance from Proton VPN's free plan. They hold private keys, so they are
+kept in the app's own folder, outside of backups. The best server is the one with the shortest ping that also completes a handshake.
+The tunnel is not Android's: `vpn/` is a small Go library with
+[wireguard-go](https://git.zx2c4.com/wireguard-go) (MIT) and gVisor's network stack (Apache 2.0), and in front of them an HTTP proxy on
+127.0.0.1, to which WebView (`ProxyController`) and the app's own requests (`Vpn.open`) are sent. So Android asks for no permission, shows no
+key sign, and other apps are not touched; the proxy serves only sockets of this process. Names are looked up inside the tunnel.
+`tools/vpn.sh` builds the library into `app/src/main/jniLibs`; `go test` in `vpn/` tries it against a server of its own.
+Without a tunnel WebView gets a proxy where nobody listens and the app's own requests fail, until it is back or the user
+turns it off. WebRTC goes past any proxy, so `assets/rtc.js` keeps it from sending anything while the VPN is on. Not covered: a page's `dns-prefetch` hints, which
+WebView still looks up through the phone's own DNS; it shows the network's owner that name, but no site the real address. The `.conf` files are read by
+[WireGuard's Android library](https://git.zx2c4.com/wireguard-android) (Apache 2.0). WireGuard is a registered trademark of Jason A. Donenfeld.
+
+Icons are from [Lucide](https://lucide.dev) (ISC licence), converted by `tools/icons.py`. Filter lists such as EasyList and uBlock's are
+downloaded on the phone from their publishers and are not part of this repository.

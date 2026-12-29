@@ -1,0 +1,1 @@
+window.apstag={_Q:[],init:function(a,f){f&&f()},setDisplayBids:function(){},targetingKeys:function(){return[]},fetchBids:function(a,f){f&&setTimeout(f,1,[])},rpa:function(){},upa:function(){},dpa:function(){}};
