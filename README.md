@@ -21,7 +21,7 @@ It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or 
 - **Home page:** a search bar with a QR code scanner in it, and nothing else.
 - **Toolbar:** one slim row that shrinks while you scroll, a menu you pull up for all tools, or two rows if you prefer.
 - **Your look:** light and dark, themes from your own picture and colour, and tools in the order you like.
-- **Privacy:** fingerprinting protection, tracking codes cut from links, third-party cookies blocked, HTTPS first, permissions per site, a weekly report. If you want, sites are forgotten once their last tab is closed, except for those you choose, and site names are looked up over HTTPS (secure DNS).
+- **Privacy:** fingerprinting protection, tracking codes cut from links, third-party cookies blocked, HTTPS first, permissions per site, a weekly report. The first time you close a tab, Mono asks whether sites should be forgotten once their last tab is closed (except for those you choose); until you say so everything stays. If you want, site names are looked up over HTTPS (secure DNS).
 - **Passwords and autofill:** kept encrypted on the phone, with CSV import and export.
 - **Downloads:** in up to 16 parts at once, with pause and resume.
 - **Highlights:** select text on a page to mark it and add a note; it is marked there again on your next visit.

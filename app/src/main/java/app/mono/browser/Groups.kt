@@ -103,6 +103,7 @@ fun BrowserActivity.closeGroup(g: String) {
     val back = closed.filter { it !in before }
     dropEmptyGroups()
     if (back.isNotEmpty()) toast(s(R.string.group_closed), s(R.string.undo)) { back.asReversed().forEach { reopenTab(it, it === back[0]) }; tabsChanged?.invoke() }
+    askForget(old)
 }
 
 /** A group among the cards of the tabs: up to four of its pages in small. */

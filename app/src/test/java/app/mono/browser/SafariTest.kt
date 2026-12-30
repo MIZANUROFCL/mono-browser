@@ -134,7 +134,7 @@ class SafariTest {
         a.openInGroup("https://two.example/", one); settle()
         val g = a.s(R.string.group_number, 1); assertEquals(2, a.members(g).size); assertTrue(a.tab === one)
         a.groupMenu(g) {}; settle(); tap(a.s(R.string.rename)); type("Trip"); tap(a.s(R.string.save)); assertEquals(listOf("Trip"), a.prefs.groups); assertEquals("Trip", one.group)
-        a.closeGroup("Trip"); settle(); assertEquals(1, a.tabs.size); assertTrue(a.tab.atHome); assertTrue(a.prefs.groups.isEmpty())
+        a.closeGroup("Trip"); settle(); tap(a.s(R.string.forget_ask_keep)); assertEquals(1, a.tabs.size); assertTrue(a.tab.atHome); assertTrue(a.prefs.groups.isEmpty())
         tap(a.s(R.string.undo)); assertEquals(listOf("https://one.example/", "https://two.example/"), a.members("Trip").map { it.url })
         a.groupMenu("Trip") {}; settle(); tap(a.s(R.string.delete_group)); assertEquals(3, a.tabs.count { it.group.isEmpty() }); assertTrue(a.prefs.groups.isEmpty())
     }

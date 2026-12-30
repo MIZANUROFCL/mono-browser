@@ -640,6 +640,16 @@ abstract class UiActivity : Activity() {
     /** Room for the bars below a message. */
     protected open val toastGap get() = dp(124)
 
+    private var lastToast: () -> Unit = {}
+
+    /** Takes the message away, as it would lie over a sheet. What is returned brings it back. */
+    fun holdToast(): () -> Unit {
+        val v = toastView ?: return {}
+        root.removeView(v)
+        toastView = null
+        return lastToast
+    }
+
     /** Short message above the bars, with an optional action. */
     fun toast(msg: String, action: String? = null, f: () -> Unit = {}) {
         toastView?.let { root.removeView(it) }
@@ -658,6 +668,7 @@ abstract class UiActivity : Activity() {
             })
         }
         toastView = v
+        lastToast = { toast(msg, action, f) }
         root.addView(v, flp(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(20), 0, dp(20), insetB + toastGap) })
         v.announceForAccessibility(msg)
         v.alpha = 0f

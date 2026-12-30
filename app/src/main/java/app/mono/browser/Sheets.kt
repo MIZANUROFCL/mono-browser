@@ -224,6 +224,7 @@ fun BrowserActivity.tabsPage(private: Boolean = tab.private, inside: String = ""
         val a = card.animate().alpha(0f).setDuration(170).setInterpolator(EASE)
         if (side == 0) a.scaleX(0.8f).scaleY(0.8f) else a.translationX(side * card.width * 1.1f)
         a.withEndAction { if (!page.closed) if (last) page.close() else update(true) }
+        askForget(listOf(x))
     }
 
     fun card(x: Tab): View {
@@ -329,6 +330,7 @@ fun BrowserActivity.tabsPage(private: Boolean = tab.private, inside: String = ""
                     val old = mine().filter { !it.pinned }
                     if (tab in old) select(tabs.firstOrNull { it !in old } ?: Tab(this@tabsPage, false).also { tabs.add(it) })
                     old.forEach { closeTab(it) }
+                    askForget(old)
                 }
             }, lp(dp(48), dp(48)))
         }, flp(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(18) })

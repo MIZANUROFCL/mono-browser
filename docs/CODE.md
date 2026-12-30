@@ -24,7 +24,7 @@ All sources are in `app/src/main/java/app/mono/browser`.
 | `Updates.kt` | New versions of the app: asking GitHub, checking the download, handing it to Android |
 | `Vpn.kt` | The WireGuard servers, screens, and sending everything into the tunnel in `vpn/` |
 | `Dns.kt` | Secure DNS: asking over HTTPS, and the relay which makes WebView use the answers |
-| `Forget.kt` | Deleting a site's data once its last tab is closed |
+| `Forget.kt` | Deleting a site's data once its last tab is closed; the question about it when a tab is closed for the first time |
 | `Backup.kt` | What is in a backup, and the automatic one |
 | `Marks.kt` | Highlights and notes, with the JavaScript that finds and colours them |
 | `PageShot.kt` | One picture of a whole page |

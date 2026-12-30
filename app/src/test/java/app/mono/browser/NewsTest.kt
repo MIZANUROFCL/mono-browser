@@ -101,6 +101,44 @@ class NewsTest {
         assertTrue("id=1" in cookie("https://one.example/"))
     }
 
+    private fun twoTabs() {
+        for (u in listOf("https://one.example/", "https://two.example/")) CookieManager.getInstance().setCookie(u, "id=1")
+        visit(a.tab, "https://one.example/")
+        val x = a.openTab("https://two.example/"); visit(x, "https://two.example/")
+        assertFalse(a.prefs.forgetAsked)
+        a.tabsPage(); settle(); tap(R.string.close_tab)
+    }
+
+    @Test fun theFirstClosedTabAsksAndClears() {
+        twoTabs(); shot("new-forget-ask")
+        assertNull("nothing lies over the question", find(a.root, a.s(R.string.tab_closed)))
+        assertEquals("it is closed all the same", 1, a.tabs.size); assertFalse(Forget.on)
+        tap(R.string.forget_ask_clear); assertNotNull(find(a.root, a.s(R.string.undo))); assertTrue(Forget.on); settle(2000)
+        val left = Urls.host(a.tabs.single().url)
+        for (h in listOf("one.example", "two.example")) assertEquals(h, h == left, "id=1" in cookie("https://$h/"))
+        a.tabsPage(); settle(); tap(R.string.close_tab); settle(2000)
+        assertNull("asked once", find(a.root, a.s(R.string.forget_ask)))
+        assertFalse("id=1" in cookie("https://$left/"))
+    }
+
+    @Test fun keepingIsAskedOnlyOnce() {
+        twoTabs(); tap(R.string.forget_ask_keep)
+        tap(R.string.undo); assertEquals("the tab can still be brought back", 2, a.tabs.size); settle(2000)
+        assertFalse(Forget.on)
+        assertTrue("id=1" in cookie("https://one.example/") && "id=1" in cookie("https://two.example/"))
+        if (a.overlays.isEmpty()) { a.tabsPage(); settle() }
+        tap(R.string.close_tab); assertNull(find(a.root, a.s(R.string.forget_ask)))
+    }
+
+    @Test fun withoutAnAnswerEverythingStays() {
+        a.openTab(Urls.HOME); settle(); a.tabsPage(); settle(); tap(R.string.close_tab)
+        assertNull("an empty tab has nothing to clear", find(a.root, a.s(R.string.forget_ask)))
+        a.overlays.toList().forEach { it.close(false) }
+        twoTabs(); @Suppress("DEPRECATION") a.onBackPressed(); settle(2000)
+        assertNull(find(a.root, a.s(R.string.forget_ask))); assertFalse(Forget.on)
+        assertTrue("id=1" in cookie("https://one.example/") && "id=1" in cookie("https://two.example/"))
+    }
+
     @Test fun aTabRemembersEverySiteItWasOn() {
         Forget.turn(true)
         CookieManager.getInstance().setCookie("https://one.example/", "id=1")

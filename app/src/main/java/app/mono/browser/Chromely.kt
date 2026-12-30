@@ -58,7 +58,7 @@ fun BrowserActivity.tabMenu(x: Tab, changed: () -> Unit) = menu(if (x.atHome) s(
         add(Triple(R.drawable.ic_share_2, s(R.string.share)) { share(x.url) })
     }
     val others = peers(x).filter { it !== x && !it.pinned }
-    if (others.isNotEmpty()) add(Triple(R.drawable.ic_x, s(R.string.close_others)) { if (x !== tab) select(x); others.forEach { closeTab(it) }; changed(); toast(resources.getQuantityString(R.plurals.tabs_closed, others.size, others.size), s(R.string.show)) { closedPage() } })
+    if (others.isNotEmpty()) add(Triple(R.drawable.ic_x, s(R.string.close_others)) { if (x !== tab) select(x); others.forEach { closeTab(it) }; changed(); toast(resources.getQuantityString(R.plurals.tabs_closed, others.size, others.size), s(R.string.show)) { closedPage() }; askForget(others) })
 })
 
 fun BrowserActivity.voiceSearch(heard: (String) -> Unit) {

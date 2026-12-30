@@ -701,4 +701,8 @@
     <string name="site_app">Open like an app</string>
     <string name="site_app_sub">Without the toolbar, in a window of its own</string>
     <string name="open_in_browser">Open in the browser</string>
+    <string name="forget_ask">Clear site data when closing tabs?</string>
+    <string name="forget_ask_text">When you close the last tab of a site, Mono can delete its cookies and data. You will then have to sign in there again. This applies to all tabs. You can change it, or keep single sites, in Settings, Privacy.</string>
+    <string name="forget_ask_keep">Keep data</string>
+    <string name="forget_ask_clear">Clear data</string>
 </resources>

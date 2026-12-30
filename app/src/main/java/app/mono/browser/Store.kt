@@ -94,6 +94,7 @@ class Prefs(ctx: Context) {
     var lockPrivate by Bool(false)
     var dns by Str("off") // see Dns.kt
     var forgetSites by Bool(false) // see Forget.kt
+    var forgetAsked by Bool(false)
     var forgetNot by Str("[]")
     var forgetSeen by Str("[]")
 

@@ -33,9 +33,11 @@ object Forget {
         if (on) Urls.host(url).let { h -> seen.let { if (h !in it) seen = it + h } }
     }
 
-    fun turn(yes: Boolean) {
+    /** [shut] are tabs which were closed just now, and are to be forgotten as well. */
+    fun turn(yes: Boolean, shut: List<Tab> = emptyList()) {
         App.prefs.forgetSites = yes
-        seen = if (yes) tabs().filter { Urls.isWeb(it.url) }.map { Urls.host(it.url) }.toSet() else emptySet()
+        App.prefs.forgetAsked = true
+        seen = if (yes) (tabs() + shut).filter { Urls.isWeb(it.url) }.flatMap { it.sites + Urls.host(it.url) }.toSet() else emptySet()
     }
 
     fun cleared() { seen = emptySet() }
@@ -76,6 +78,27 @@ fun expire(cm: CookieManager, u: String) {
         var d = host
         while (d.contains('.')) { cm.setCookie(u, "$n=; Max-Age=0; Path=/; Domain=$d"); d = d.substringAfter('.') }
     }
+}
+
+/** The first time the user closes a site, what is to become of its data is asked, once and for all tabs. Until then everything stays. */
+fun BrowserActivity.askForget(shut: List<Tab>) {
+    if (prefs.forgetAsked || Forget.on || shut.none { !it.private && !it.atHome && Urls.isWeb(it.url) }) return
+    // Closing the question without an answer keeps everything, too.
+    prefs.forgetAsked = true
+    val undo = holdToast()
+    Sheet(s(R.string.forget_ask)) { sh ->
+        addView(text(s(R.string.forget_ask_text), 15, t.text2).apply { setLineSpacing(dp(3).toFloat(), 1f); setPadding(dp(22), dp(4), dp(22), dp(12)) })
+        addView(line {
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+            addView(button(s(R.string.forget_ask_clear), false) {
+                sh.close()
+                Forget.turn(true, shut.filter { !it.private })
+                // As after any other tab, there is still time to bring it back.
+                App.ui(6000) { Forget.sweep() }
+            }, lp(0, WRAP, 1f, r = 5))
+            addView(button(s(R.string.forget_ask_keep), true) { sh.close() }, lp(0, WRAP, 1f, l = 5))
+        })
+    }.onClose = undo
 }
 
 fun BrowserActivity.forgetPage(): Unit = settings(R.string.forget, { forgetPage() }) {

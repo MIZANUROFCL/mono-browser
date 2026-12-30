@@ -255,6 +255,7 @@ class ScreensTest {
         if (v is android.widget.ListView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { lists(v.getChildAt(it)) } else emptyList()
 
     @Test fun closingACardInTheTabGrid() {
+        a.prefs.forgetAsked = true
         a.tab.load("https://one.example/")
         a.openTab("https://two.example/"); settle()
         a.tabsPage(); settle()
