@@ -92,6 +92,8 @@ private fun BrowserActivity.toolItems(): List<Item> {
     return listOf(
         Item("find_in_page", R.drawable.ic_text_search, R.string.find_in_page, enabled = page) { findInPage() },
         Item("save_page", R.drawable.ic_archive, R.string.save_page, enabled = web) { savePage() },
+        Item("page_shot", R.drawable.ic_image_down, R.string.page_shot, enabled = page) { pageShot() },
+        Item("highlights", R.drawable.ic_highlighter, R.string.highlights) { marksPage() },
         Item("print_pdf", R.drawable.ic_printer, R.string.print_pdf, enabled = page) { print() },
         Item("resources", R.drawable.ic_radar, R.string.resources, enabled = web) { resourcesPage() },
         Item("block_element", R.drawable.ic_crosshair, R.string.block_element, enabled = web) { pickElement() },
@@ -523,6 +525,7 @@ fun BrowserActivity.siteSheet() {
         addView(toggleRow(R.drawable.ic_monitor, s(R.string.always_desktop), null, prefs.site(host, "desktop") ?: (prefs.userAgent == "desktop")) { tab.desktop = null; set("desktop", it, prefs.userAgent == "desktop") })
         val n = tab.cookiesFor(tab.url).orEmpty().split(';').count { it.isNotBlank() }
         addView(row(R.drawable.ic_cookie, s(R.string.cookies), resources.getQuantityString(R.plurals.cookie_count, n, n)) { cookiesSheet() })
+        if (Forget.on && !tab.private) addView(toggleRow(R.drawable.ic_cookie, s(R.string.forget_keep), s(R.string.forget_keep_sub), Forget.keeps(tab.url)) { Forget.keep(tab.url, it) })
         addView(row(R.drawable.ic_message_square_warning, s(R.string.site_problem), s(R.string.site_problem_sub)) { sh.close(); problemSheet() })
         addView(row(R.drawable.ic_ban, s(R.string.block_site), s(R.string.block_site_sub)) { sh.close(); blockSite() })
         addView(row(R.drawable.ic_settings_2, s(R.string.site_settings), s(R.string.site_settings_sub)) { sh.close(); hostSheet(host) })
@@ -554,13 +557,26 @@ fun BrowserActivity.pinToLauncher() {
     if (Build.VERSION.SDK_INT < 26) return
     val sm = getSystemService(ShortcutManager::class.java)
     if (!sm.isRequestPinShortcutSupported) return toast(s(R.string.failed))
-    val tile = siteTile(tab.url, tab.title, 72)
+    val url = tab.url
+    val name = input(s(R.string.name), tab.title.ifBlank { Urls.displayHost(url) }.take(24))
+    Sheet(s(R.string.add_to_launcher)) { sh ->
+        addView(name, lp(MATCH, WRAP, l = 20, r = 20, b = 6))
+        addView(toggleRow(R.drawable.ic_smartphone, s(R.string.site_app), s(R.string.site_app_sub), prefs.siteApps) { prefs.siteApps = it })
+        addView(buttons(sh, s(R.string.add)) { sh.close(); pinSite(sm, url, name.text.toString().trim().ifBlank { Urls.displayHost(url) }, prefs.siteApps) })
+    }
+}
+
+@androidx.annotation.RequiresApi(26)
+private fun BrowserActivity.pinSite(sm: ShortcutManager, url: String, name: String, own: Boolean) {
+    // Whoever puts a site there wants to stay signed in to it.
+    if (Forget.on) Forget.keep(url, true)
+    val tile = siteTile(url, name, 72)
     tile.measure(View.MeasureSpec.makeMeasureSpec(dp(72), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dp(72), View.MeasureSpec.EXACTLY))
     tile.layout(0, 0, dp(72), dp(72))
     val b = Bitmap.createBitmap(dp(72), dp(72), Bitmap.Config.ARGB_8888)
     tile.draw(Canvas(b))
-    sm.requestPinShortcut(ShortcutInfo.Builder(this, "site-" + tab.url.hashCode()).setShortLabel(tab.title.ifBlank { Urls.displayHost(tab.url) }.take(24)).setIcon(Icon.createWithBitmap(b))
-        .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(tab.url), this, BrowserActivity::class.java)).build(), null)
+    sm.requestPinShortcut(ShortcutInfo.Builder(this, (if (own) "app-" else "site-") + url.hashCode()).setShortLabel(name).setIcon(Icon.createWithBitmap(b))
+        .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, if (own) SiteApp::class.java else BrowserActivity::class.java).putExtra(SiteApp.NAME, name)).build(), null)
 }
 
 fun BrowserActivity.addLauncherShortcuts() {

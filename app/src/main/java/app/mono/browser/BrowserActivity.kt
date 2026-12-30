@@ -54,7 +54,11 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 @SuppressLint("ClickableViewAccessibility")
-class BrowserActivity : UiActivity() {
+open class BrowserActivity : UiActivity() {
+    /** Whether this is one site on its own, without the bars; see SiteApp.kt. */
+    open val app get() = false
+    /** Whether it is on screen. */
+    private var shown = false
     val tabs = ArrayList<Tab>()
     lateinit var tab: Tab
     val prefs get() = App.prefs
@@ -97,6 +101,14 @@ class BrowserActivity : UiActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         Extensions.load()
+        App.live.add(this)
+        if (app) {
+            tab = Tab(this, false, intent.dataString?.takeIf(Urls::isWeb) ?: return finish()).also { tabs.add(it) }
+            Vpn.watchers.add(vpnWatch)
+            Ads.reload { Ads.update() }
+            buildUi()
+            return
+        }
         restoreSession()
         // Android itself may have closed the app while another one was in front; then there is a state, and the page is still wanted.
         if (state == null && prefs.startNew) freshTab()
@@ -110,6 +122,7 @@ class BrowserActivity : UiActivity() {
         Choreographer.getInstance().postFrameCallback { App.ui(60) { if (!isDestroyed) startEngine() } }
         if (Build.VERSION.SDK_INT >= 25) App.io({ addLauncherShortcuts() })
         if (state == null) handleIntent(intent)
+        if (state == null && prefs.backupEvery != "off" && prefs.backupFailed) App.ui(1200) { if (!isDestroyed && overlays.isEmpty()) toast(s(R.string.backup_folder_lost), s(R.string.show)) { backupPage() } }
     }
 
     private var engineReady = false
@@ -130,20 +143,24 @@ class BrowserActivity : UiActivity() {
         runCatching { if (supports(WebViewFeature.MULTI_PROFILE)) ProfileStore.getInstance().deleteProfile(Tab.PRIVATE_PROFILE) }
         runCatching { Ads.watchWorkers() }
         WebCache.apply()
+        // Whatever was closed when the app last went away.
+        if (!app) App.ui(3000) { Forget.sweep() }
     }
 
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
+        if (app) return
         setIntent(i)
         handleIntent(i)
     }
 
     override fun onStart() {
         super.onStart()
+        shown = true
         MediaService.shownApp = true
         Media.back()
         vpnReturn()
-        Updates.check { if (it && Updates.news() != null && tab.atHome && overlays.isEmpty()) showTab() }
+        if (!app) Updates.check { if (it && Updates.news() != null && tab.atHome && overlays.isEmpty()) showTab() }
         if (!frozen) return
         frozen = false
         (tabs.firstNotNullOfOrNull { it.web } ?: WebView(this)).resumeTimers()
@@ -205,7 +222,10 @@ class BrowserActivity : UiActivity() {
         lock.left()
         // The small window was closed, or the screen went off with it open.
         if (floating) { floating = false; tab.web?.onPause() }
-        MediaService.shownApp = false
+        shown = false
+        // One of the others may have come in front of it.
+        MediaService.shownApp = App.live.any { it.shown }
+        if (!app) Backup.auto()
         if (video == null) Media.away()
         rest()
     }
@@ -220,10 +240,11 @@ class BrowserActivity : UiActivity() {
     override fun onDestroy() {
         speech?.shutdown()
         Vpn.watchers.remove(vpnWatch)
+        App.live.remove(this)
         if (Fast.owner === this) { Fast.owner = null; Fast.ended = { row, ok -> DownloadService.tell(App.ctx, row, ok) } }
-        Extensions.stop(this)
+        if (!app) Extensions.stop(this)
         tabs.forEach { it.destroyWeb() }
-        if (isFinishing) Tab.wipePrivate()
+        if (isFinishing && !app) Tab.wipePrivate()
         super.onDestroy()
     }
 
@@ -248,6 +269,12 @@ class BrowserActivity : UiActivity() {
             Intent.ACTION_PROCESS_TEXT -> i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.let { Urls.resolve(it.toString(), prefs.engineUrl) }
             "app.mono.browser.DOWNLOADS" -> { overlays.toList().forEach { it.close(false) }; downloadsPage(); return }
             "app.mono.browser.NEW_TAB" -> Urls.HOME
+            SearchWidget.SEARCH, SearchWidget.SCAN -> {
+                overlays.toList().forEach { it.close(false) }
+                if (!tab.atHome || tab.private) select(tabs.lastOrNull { it.atHome && !it.private && !it.pinned } ?: addTab(false, Urls.HOME, group = ""))
+                if (i.action == SearchWidget.SCAN) scanPage() else editAddress("")
+                return
+            }
             "app.mono.browser.NEW_PRIVATE_TAB" -> { overlays.toList().forEach { it.close(false) }; openTab(Urls.HOME, private = true); return }
             else -> null
         } ?: return
@@ -256,6 +283,7 @@ class BrowserActivity : UiActivity() {
     }
 
     private fun saveSession() {
+        if (app) return
         val list = tabs.filter { !it.private }
         prefs.session = if (!prefs.restoreTabs) "" else JSONObject().put("current", maxOf(0, list.indexOf(tab)))
             .put("tabs", JSONArray(list.map { JSONObject().put("url", if (it.atHome) Urls.HOME else it.url).put("title", it.title).put("pinned", it.pinned).put("group", it.group) })).toString()
@@ -278,7 +306,7 @@ class BrowserActivity : UiActivity() {
         if (prefs.homeUrl.isNotBlank() && Intent.ACTION_MAIN == intent.action) App.ui { tab.load(prefs.homeUrl) }
     }
 
-    fun exit() {
+    open fun exit() {
         if (prefs.clearOnExit) clearData(history = true, cookies = true, cache = true)
         tabs.filter { it.private }.forEach { it.destroyWeb() }
         saveSession()
@@ -291,6 +319,7 @@ class BrowserActivity : UiActivity() {
             CookieManager.getInstance().removeAllCookies(null)
             WebStorage.getInstance().deleteAllData()
             GeolocationPermissions.getInstance().clearAll()
+            Forget.cleared()
         }
         if (cache) {
             (tabs.firstNotNullOfOrNull { if (it.private) null else it.web } ?: WebView(this)).clearCache(true)
@@ -395,7 +424,7 @@ class BrowserActivity : UiActivity() {
         }
         root.addView(content, flp(MATCH, MATCH))
         root.addView(bars, flp(MATCH, WRAP, Gravity.BOTTOM))
-        if (prefs.barTop) {
+        if (prefs.barTop && !app) {
             topBar = column { setBackgroundColor(t.bg); isClickable = true; addView(addressRow); addView(progress, lp(MATCH, dp(2))) }
             root.addView(topBar, flp(MATCH, WRAP, Gravity.TOP))
         } else topBar = null
@@ -452,7 +481,7 @@ class BrowserActivity : UiActivity() {
 
     /** The little name tag which stands in for the bars while they are away. */
     private fun showMini() {
-        if (!prefs.safari(prefs.miniBar) || mini != null || tab.atHome) return
+        if (app || !prefs.safari(prefs.miniBar) || mini != null || tab.atHome) return
         mini = text(Urls.displayHost(tab.url), 12.5f, coat.text, true, 1).apply {
             gravity = Gravity.CENTER
             maxWidth = dp(220)
@@ -502,7 +531,9 @@ class BrowserActivity : UiActivity() {
         if (site) { pill.alpha = 0f; pill.scaleX = 0.94f; pill.animate().alpha(1f).scaleX(1f).setDuration(260).setInterpolator(ARRIVE) }
     }
     private val topHeight get() = if (topBar != null) pillHeight else 0
-    private val bottomHeight get() = navTall + (if (topBar == null) pillHeight else 0) + if (strip.shown) dp(42) else 0
+    /** Room for what a site opened as an app shows while it is on another one. */
+    protected open val siteBarHeight get() = 0
+    private val bottomHeight get() = if (app) 0 else navTall + (if (topBar == null) pillHeight else 0) + if (strip.shown) dp(42) else 0
     private lateinit var strip: GroupStrip
     override val toastGap get() = maxOf(super.toastGap, bottomHeight + dp(18))
 
@@ -514,10 +545,11 @@ class BrowserActivity : UiActivity() {
     }
 
     /** Sizes the page to the space the bars leave. Done once per show or hide, since every resize reflows the page. */
-    private fun layoutContent() {
+    protected fun layoutContent() {
         val typing = keyboardOpen
         bars.visibility = if (typing || toolBar != null) View.GONE else View.VISIBLE
-        val top = insetT + if (barsHidden) 0 else topHeight
+        if (app) bars.visibility = View.GONE
+        val top = insetT + siteBarHeight + if (barsHidden) 0 else topHeight
         val below = insetB + if (toolBar != null) dp(60) else if (barsHidden || typing) 0 else bottomHeight
         fillBar.place(below, insetL, insetR)
         val bottom = below + fillBar.height
@@ -531,7 +563,7 @@ class BrowserActivity : UiActivity() {
     private var barsMoved = 0L
 
     fun scrolled(dy: Int, w: Web) {
-        if (!prefs.autoHide || toolBar != null || keyboardOpen) return
+        if (app || !prefs.autoHide || toolBar != null || keyboardOpen) return
         // The resize that follows showing or hiding the bars scrolls the page itself; ignore that.
         if (System.currentTimeMillis() - barsMoved < 400) return
         scrollAcc = if (dy > 0 == scrollAcc > 0) scrollAcc + dy else dy
@@ -612,7 +644,7 @@ class BrowserActivity : UiActivity() {
     private var progressAnim: ObjectAnimator? = null
 
     /** Brings the bars up to date with [x], if it is the tab on screen. */
-    fun refresh(x: Tab) {
+    open fun refresh(x: Tab) {
         x.watch?.invoke()
         if (!::address.isInitialized) return
         if (x !== tab) { if (x.group.isNotEmpty() && x.group == tab.group) strip.update(coat.text2, coat.field); return }
@@ -669,7 +701,7 @@ class BrowserActivity : UiActivity() {
 
     /** On the page of an extension in the Web Store, whose own button only works in Chrome, there is one of ours. */
     private fun offerStore(x: Tab) {
-        val id = if (x.atHome || x.private) null else ExtPackage.storeId(x.url)
+        val id = if (x.atHome || !x.extended) null else ExtPackage.storeId(x.url)
         val old = storeButton
         if (id == null) { if (old != null) { storeButton = null; root.removeView(old) }; return }
         val label = s(if (Extensions.get(id) != null) R.string.ext_have else R.string.ext_add)
@@ -869,6 +901,8 @@ class BrowserActivity : UiActivity() {
             if (undo) toast(s(R.string.tab_closed), s(R.string.undo)) { reopenTab() }
         }
         refresh(tab)
+        // Not before the tab can no longer be brought back with one tap.
+        if (!x.private && Forget.on) App.ui(6000) { Forget.sweep() }
     }
 
     fun reopenTab(c: Closed? = closed.lastOrNull(), show: Boolean = true): Boolean {
@@ -899,6 +933,7 @@ class BrowserActivity : UiActivity() {
             tab.back() -> Unit
             tab.parent != null -> closeTab(tab)
             tabs.size > 1 && !tab.atHome -> closeTab(tab)
+            app -> finish()
             System.currentTimeMillis() - lastBack < 2500 -> exit()
             else -> { lastBack = System.currentTimeMillis(); toast(s(R.string.press_back_again)) }
         }
@@ -1141,6 +1176,7 @@ class BrowserActivity : UiActivity() {
     }
 
     private var documentResult: ((Uri) -> Unit)? = null
+    private var folderResult: ((Uri) -> Unit)? = null
 
     /** Like [pickDocument], for as many files as the user marks. */
     fun pickDocuments(mime: String, f: (Uri) -> Unit) = pickDocument(mime, many = true, f = f)
@@ -1152,6 +1188,12 @@ class BrowserActivity : UiActivity() {
         if (create != null) i.putExtra(Intent.EXTRA_TITLE, create)
         if (many) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         runCatching { startActivityForResult(i, DOCUMENT) }.onFailure { toast(s(R.string.no_app)) }
+    }
+
+    /** Lets the user choose a folder, which the app may then write to until it is told otherwise. */
+    fun pickFolder(f: (Uri) -> Unit) {
+        folderResult = f
+        runCatching { @Suppress("DEPRECATION") startActivityForResult(folderIntent(), FOLDER) }.onFailure { toast(s(R.string.no_app)) }
     }
 
     @Deprecated("Deprecated in Java")
@@ -1171,6 +1213,14 @@ class BrowserActivity : UiActivity() {
             val f = documentResult
             documentResult = null
             if (result == RESULT_OK) (data?.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data?.data)).forEach { f?.invoke(it) }
+        } else if (code == FOLDER) {
+            val f = folderResult
+            folderResult = null
+            val u = data?.data?.takeIf { result == RESULT_OK } ?: return
+            val both = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            for (old in contentResolver.persistedUriPermissions) if (old.uri != u) runCatching { contentResolver.releasePersistableUriPermission(old.uri, both) }
+            runCatching { contentResolver.takePersistableUriPermission(u, both) }.onFailure { return toast(s(R.string.failed)) }
+            f?.invoke(u)
         } else if (code == VOICE) {
             val said = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (result == RESULT_OK && !said.isNullOrBlank()) voice(said)
@@ -1246,12 +1296,14 @@ class BrowserActivity : UiActivity() {
         if (tell && Build.VERSION.SDK_INT < 33) toast(s(R.string.copied))
     }
 
-    fun share(str: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tidy(str)), s(R.string.share)))
+    fun share(str: String) = shareText(tidy(str))
+    fun shareText(str: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, str), s(R.string.share)))
 
     companion object {
         private const val FILE = 10
         private const val DOCUMENT = 11
         const val VOICE = 12
+        private const val FOLDER = 16
         const val UNLOCK = 13
         const val OWNER = 15
         /** Pages' timers are stopped for the whole app at once, so this outlives the screen. */

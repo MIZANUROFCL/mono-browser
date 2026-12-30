@@ -21,13 +21,16 @@ It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or 
 - **Home page:** a search bar with a QR code scanner in it, and nothing else.
 - **Toolbar:** one slim row that shrinks while you scroll, a menu you pull up for all tools, or two rows if you prefer.
 - **Your look:** light and dark, themes from your own picture and colour, and tools in the order you like.
-- **Privacy:** fingerprinting protection, tracking codes cut from links, third-party cookies blocked, HTTPS first, permissions per site, a weekly report.
+- **Privacy:** fingerprinting protection, tracking codes cut from links, third-party cookies blocked, HTTPS first, permissions per site, a weekly report. If you want, sites are forgotten once their last tab is closed, except for those you choose, and site names are looked up over HTTPS (secure DNS).
 - **Passwords and autofill:** kept encrypted on the phone, with CSV import and export.
 - **Downloads:** in up to 16 parts at once, with pause and resume.
+- **Highlights:** select text on a page to mark it and add a note; it is marked there again on your next visit.
+- **On the phone's home screen:** a search bar with the QR code scanner as a widget, and sites that open like apps, without the toolbar.
+- **Backup:** bookmarks, settings and highlights in one file, by hand or by itself into a folder of your choice. Never passwords or VPN files.
 - **Reading:** reader mode, reading list, read aloud, translation, text size, dark pages.
-- **Tools:** user scripts, find in page, save as a file or PDF, page source, QR codes (made and scanned on the phone), video speed, background play, desktop site.
+- **Tools:** user scripts, find in page, save as a file, PDF or one long picture, page source, QR codes (made and scanned on the phone), video speed, background play, desktop site.
 
-Nearly everything has its own switch in the settings.
+Nearly everything has its own switch in the settings, which can be searched.
 
 ## Install
 
@@ -48,7 +51,7 @@ Check it with `apksigner verify --print-certs mono-browser-<version>.apk`.
 
 Mono has no account, no ads of its own and no analytics; bookmarks, history and passwords stay on the phone.
 Besides the pages you open, the app fetches filter lists from their publishers, search suggestions from a search engine while
-you type, site icons, updates for extensions you installed, and once a day GitHub's page about the latest release of Mono (with a switch). Safe Browsing and the page engine itself are part of
+you type, site icons, updates for extensions you installed, and once a day GitHub's page about the latest release of Mono (with a switch). If you turn on secure DNS, the names of the sites you open go to the service you pick (Cloudflare, Google or AdGuard). Safe Browsing and the page engine itself are part of
 Android System WebView, which Google makes and which follows Google's own terms.
 
 ## Build
@@ -63,6 +66,7 @@ node tools/saver-test.cjs      # runs saver.js in Chromium
 node tools/login-test.cjs      # runs login.js on many kinds of login pages
 node tools/shield-test.cjs     # runs shield.js and media.js in Chromium
 node tools/ext-test.cjs        # runs ext.js in Chromium against a stand-in for the app
+node tools/marks-test.cjs      # highlights and page pictures in Chromium
 ```
 
 With `MONO_LISTS=<dir>` the unit tests also check real filter lists from that folder (names of uBlock's own lists start with `u`).

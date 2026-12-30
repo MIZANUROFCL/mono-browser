@@ -142,7 +142,7 @@ object Vpn {
     }
 
     /** While blocked, pages get a proxy where nobody is home. Unlike a check of each request this also stops web sockets. */
-    private val wanted get() = if (state == State.ON) port else if (blocked) NOBODY else 0
+    private val wanted get() = if (state == State.ON) port else if (blocked) NOBODY else Dns.port
 
     /**
      * Sending WebView somewhere starts the whole page engine, which the home page should not wait for. So while the app opens
@@ -152,12 +152,15 @@ object Vpn {
 
     fun go() { if (held) { held = false; shut() } }
 
+    /** What looks up names can only carry https, which is all that has anything left to hide. Web sockets go the same way. */
+    private fun proxy(to: Int) = ProxyConfig.Builder().apply { if (to == Dns.port) addProxyRule("127.0.0.1:$to", ProxyConfig.MATCH_HTTPS) else addProxyRule("127.0.0.1:$to") }.build()
+
     private fun shut() {
         val to = wanted
         if (held || to == sent || !supports(WebViewFeature.PROXY_OVERRIDE)) return
         val c = ProxyController.getInstance()
         val done = Runnable { sent = to; if (wanted != to) App.ui { shut() } }
-        if (to != 0) c.setProxyOverride(ProxyConfig.Builder().addProxyRule("127.0.0.1:$to").build(), { it.run() }, done) else c.clearProxyOverride({ it.run() }, done)
+        if (to != 0) c.setProxyOverride(proxy(to), { it.run() }, done) else c.clearProxyOverride({ it.run() }, done)
     }
 
     /** After the user has changed what to do without a tunnel. */
@@ -271,8 +274,8 @@ object Vpn {
         if (blocked) throw IOException("VPN is off")
         // WebView does not send this phone's own addresses to a proxy either.
         val own = u.host == "localhost" || u.host.startsWith("127.")
-        val p = port
-        return (if (state == State.ON && !own) u.openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", p))) else u.openConnection()) as HttpURLConnection
+        val p = if (state == State.ON) port else if (u.protocol == "https") Dns.port else 0
+        return (if (p != 0 && !own) u.openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", p))) else u.openConnection()) as HttpURLConnection
     }
 
     /** Calls between browsers go straight out, past any proxy, and would show the real address. */
@@ -280,7 +283,7 @@ object Vpn {
 
     fun await() {
         val end = System.currentTimeMillis() + 15000
-        while (App.prefs.vpnOn && (state == State.CONNECTING || supports(WebViewFeature.PROXY_OVERRIDE) && wanted != sent) && System.currentTimeMillis() < end) Thread.sleep(40)
+        while ((App.prefs.vpnOn || Dns.port != 0) && (App.prefs.vpnOn && state == State.CONNECTING || supports(WebViewFeature.PROXY_OVERRIDE) && wanted != sent) && System.currentTimeMillis() < end) Thread.sleep(40)
     }
 
     /** The text of the QR code in a picture. */

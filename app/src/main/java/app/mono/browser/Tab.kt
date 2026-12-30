@@ -55,6 +55,12 @@ class Web(val theme: ContextThemeWrapper) : WebView(theme) {
     /** The tab this belongs to, if any. */
     var tab: Tab? = null
     var hasPort = false
+    /** The height of the whole page. */
+    val fullHeight get() = computeVerticalScrollRange()
+    /** What to do with the bar which comes up over selected text. */
+    var bar: (android.view.ActionMode.Callback) -> android.view.ActionMode.Callback = { it }
+
+    override fun startActionMode(cb: android.view.ActionMode.Callback, type: Int): android.view.ActionMode? = super.startActionMode(bar(cb), type)
 
     init { Vpn.go() }
 
@@ -149,7 +155,7 @@ addEventListener('click',function(e){var t=e.composedPath()[0];note(t&&t.closest
         if (!supports(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         web.scriptHandlers.forEach { it.remove() }
         // Extensions stay out of private tabs, as they do in Chrome.
-        val ext = if (web.tab?.private == false) extensions else emptyList()
+        val ext = if (web.tab?.extended == true) extensions else emptyList()
         if (ext.isNotEmpty()) Extensions.attach(web)
         web.scriptHandlers = ArrayList((ext + sources.map { Source(it, setOf("*")) }).map { WebViewCompat.addDocumentStartJavaScript(web, it.js, it.origins) })
     }
@@ -174,6 +180,13 @@ class Bridge(private val a: BrowserActivity, private val tab: Tab) {
     @JavascriptInterface
     fun adNames(key: String, url: String, top: Boolean, names: String): String =
         if (adsIn(key, url, top)) runCatching { Ads.named(names.split('\n'), url, if (top) Urls.host(url) else tab.pageHost) }.getOrDefault("") else ""
+
+    /** A highlight was tapped. */
+    @JavascriptInterface
+    fun marked(key: String, id: String) {
+        if (key != Marks.key) return
+        App.ui { if (tab.current && a.overlays.isEmpty()) id.toLongOrNull()?.let(App.db::mark)?.takeIf { it.url == Marks.page(tab.url) }?.let(a::markSheet) }
+    }
 
     @JavascriptInterface
     fun call(key: String): Boolean = key == Scripts.adKey && Vpn.calls.also { if (it) tab.calls = true }
@@ -254,6 +267,13 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
     var pinned = false
     /** The tab group this is in, or empty. */
     var group = ""
+    /** Extensions know neither private tabs nor sites opened as apps. */
+    val extended get() = !private && !a.app
+    /** The sites this tab has been to; see Forget.kt. */
+    val sites = HashSet<String>()
+    /** Whether the page has highlights, and which one to go to once it is there. */
+    var marked = false
+    var showMark = 0L
     /** The colour the page gives the bars around it. */
     var tint: Int? = null
     /** When the tab was last on screen. */
@@ -370,7 +390,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
         when {
             atHome -> return false
             w?.canGoBack() == true -> { error = null; w.goBack() }
-            fromHome -> goHome()
+            fromHome && !a.app -> goHome()
             else -> return false
         }
         return true
@@ -492,14 +512,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
 
     fun clearCookies(u: String) {
         val cm = cookies()
-        val host = Urls.host(u)
-        for (c in cm.getCookie(u).orEmpty().split(';')) {
-            val n = c.substringBefore('=').trim()
-            if (n.isEmpty()) continue
-            cm.setCookie(u, "$n=; Max-Age=0; Path=/")
-            var d = host
-            while (d.contains('.')) { cm.setCookie(u, "$n=; Max-Age=0; Path=/; Domain=$d"); d = d.substringAfter('.') }
-        }
+        expire(cm, u)
         cm.flush()
     }
 
@@ -598,6 +611,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
         w.setOnLongClickListener { a.longPress(this, w) }
         w.setFindListener { i, n, done -> if (done && current) a.findResult(i, n) }
         w.tab = this
+        w.bar = { if (App.prefs.highlights) Marks.bar(it, w, a) else it }
         Scripts.install(w)
         web = w
         applySettings()
@@ -673,6 +687,8 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
             title = ""
             progress = 10
             error = null
+            marked = false
+            Forget.visited(this@Tab, u)
             Extensions.started(this@Tab, u)
             if (!supports(WebViewFeature.DOCUMENT_START_SCRIPT)) for (s in Scripts.sources) v.evaluateJavascript(s, null)
             a.refresh(this@Tab)
@@ -685,7 +701,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
             val same = !loading && url != u
             url = u
             pageHost = Urls.host(u)
-            if (same) { Extensions.moved(this@Tab, u); v.postDelayed({ readTint() }, 400) }
+            if (same) { Extensions.moved(this@Tab, u); Marks.page(this@Tab, a); v.postDelayed({ readTint() }, 400) }
             if (!private && !isReload && App.prefs.saveHistory && Urls.isWeb(u) && !Extensions.isPage(u)) App.db.visit(u, v.title?.takeIf { it.isNotBlank() } ?: u)
             a.refresh(this@Tab)
         }
@@ -704,6 +720,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
             if (!atHome) { url = v.url ?: u; title = v.title.orEmpty() }
             if (upgraded.isNotEmpty() && Urls.isWeb(u)) upgraded = ""
             Extensions.finished(this@Tab, u)
+            Marks.page(this@Tab, a)
             tally()
             readTint()
             if (current && !atHome && readFor != u && App.prefs.safari && App.prefs.site(Urls.host(u), "reader") == true) { readFor = u; a.reader(quiet = true) }

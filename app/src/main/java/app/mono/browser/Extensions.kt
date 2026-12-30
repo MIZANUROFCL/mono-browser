@@ -1094,7 +1094,7 @@ object Extensions {
         else -> { r.skipValue(); null }
     }
 
-    private fun each(t: Tab, f: (Ext) -> Unit) { if (a != null && !t.private) for (e in all) if (e.enabled) f(e) }
+    private fun each(t: Tab, f: (Ext) -> Unit) { if (a != null && t.extended) for (e in all) if (e.enabled) f(e) }
 
     fun started(t: Tab, url: String) {
         // The scripts of the page before have said goodbye by now, and those of this one may be there already.

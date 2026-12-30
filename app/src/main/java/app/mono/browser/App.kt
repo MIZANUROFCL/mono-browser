@@ -26,6 +26,7 @@ class App : Application() {
         prefs = Prefs(this)
         db = Db(this)
         db.pauseDownloads(android.app.DownloadManager.STATUS_RUNNING, android.app.DownloadManager.STATUS_PENDING, android.app.DownloadManager.STATUS_PAUSED)
+        if (prefs.dns != "off") Dns.apply()
         Vpn.start()
         // Asking the phone about its video chips takes a moment, which the first page should not wait for.
         io({ Saver.heavyCodecs })
@@ -35,6 +36,8 @@ class App : Application() {
         lateinit var ctx: Context private set
         lateinit var prefs: Prefs private set
         lateinit var db: Db private set
+        /** The browser, and each site which was opened as an app. */
+        val live = ArrayList<BrowserActivity>()
         private val main = Handler(Looper.getMainLooper())
         private val pool = Executors.newFixedThreadPool(3)
         /** For requests whose number is not up to the app; a slow one must not hold up the rest. */

@@ -14,7 +14,7 @@ package check upload archive palette volume-2 square clipboard-paste arrow-up-le
 list-plus chevron-up chevron-down user-round-cog key-round square-stack type gauge qr-code eye pause play minus
 chevrons-down log-out settings-2 ban eye-off bell-off
 compass leaf chart-column globe-lock ungroup headphones hard-drive
-puzzle zap mic fingerprint glasses pin pin-off copy-plus store layers clock layout-grid circle-arrow-up message-square-warning flag scan-qr-code""".split()
+puzzle zap mic fingerprint glasses pin pin-off copy-plus store layers clock layout-grid circle-arrow-up message-square-warning flag scan-qr-code highlighter image-down""".split()
 
 def f(e, k, d=0.0): return float(e.get(k, d))
 

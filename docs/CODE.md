@@ -4,7 +4,7 @@ All sources are in `app/src/main/java/app/mono/browser`.
 
 | File | Contents |
 | --- | --- |
-| `BrowserActivity.kt` | The one activity: toolbar, address editor, navigation, permissions |
+| `BrowserActivity.kt` | The browser's activity: toolbar, address editor, navigation, permissions |
 | `Tab.kt` | One tab: WebView setup, page callbacks, script bridge, JavaScript snippets |
 | `Ui.kt` | Theme, view factories, bottom sheets, full-screen pages |
 | `Home.kt`, `Sheets.kt`, `Pages.kt`, `Downloads.kt` | Home page; menus and page tools; bookmarks, history, scripts and settings; downloads |
@@ -23,6 +23,12 @@ All sources are in `app/src/main/java/app/mono/browser`.
 | `Blocked.kt` | Sites the user blocked, and the sheet for a site that does not work |
 | `Updates.kt` | New versions of the app: asking GitHub, checking the download, handing it to Android |
 | `Vpn.kt` | The WireGuard servers, screens, and sending everything into the tunnel in `vpn/` |
+| `Dns.kt` | Secure DNS: asking over HTTPS, and the relay which makes WebView use the answers |
+| `Forget.kt` | Deleting a site's data once its last tab is closed |
+| `Backup.kt` | What is in a backup, and the automatic one |
+| `Marks.kt` | Highlights and notes, with the JavaScript that finds and colours them |
+| `PageShot.kt` | One picture of a whole page |
+| `SiteApp.kt`, `SearchWidget.kt` | A site opened like an app; the widget for the phone's home screen |
 | `App.kt`, `Store.kt` | App-wide state, filter list updates, settings and database |
 
 Ad blocking has two halves. `AdBlocker.kt` turns the filter lists into one indexed file, which is mapped rather than loaded, and
@@ -71,6 +77,19 @@ Without a tunnel WebView gets a proxy where nobody listens and the app's own req
 turns it off. WebRTC goes past any proxy, so `assets/rtc.js` keeps it from sending anything while the VPN is on. Not covered: a page's `dns-prefetch` hints, which
 WebView still looks up through the phone's own DNS; it shows the network's owner that name, but no site the real address. The `.conf` files are read by
 [WireGuard's Android library](https://git.zx2c4.com/wireguard-android) (Apache 2.0). WireGuard is a registered trademark of Jason A. Donenfeld.
+
+WebView has no setting for secure DNS. `Dns.kt` therefore opens a small proxy on 127.0.0.1 which knows only `CONNECT`, and WebView is told
+to use it for https and web sockets. The relay asks the chosen service for the address (RFC 8484), connects, and passes on bytes it cannot
+read. Plain http goes straight out, with the phone's own DNS, as does everything for half a minute after the service did not answer.
+What this does not hide is the site's name in the TLS handshake and its address. HTTP/3 is not used while it is on, and with the
+VPN on the tunnel's own DNS is used instead. `tools/relay-test.cjs` tries the relay with a real Chromium.
+
+A highlight is kept as the selected text without its spaces, plus 40 characters on either side, which decide when the text occurs more
+than once. The page itself is never changed: the CSS Custom Highlight API colours the text. On a WebView older than version 105 nothing is coloured,
+but the list still has everything.
+
+A site opened as an app is the same activity without bars and extensions. As soon as it is on another site, or on plain http, a bar
+with the address appears, so that no page can pass itself off as the site.
 
 Icons are from [Lucide](https://lucide.dev) (ISC licence), converted by `tools/icons.py`. Filter lists such as EasyList and uBlock's are
 downloaded on the phone from their publishers and are not part of this repository.

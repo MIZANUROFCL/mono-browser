@@ -76,6 +76,8 @@ class Prefs(ctx: Context) {
     var downloadParts by Num(8)
     var pageZooms by Str("{}") // host to percent
     var showExtensions by Bool(true)
+    var highlights by Bool(true)
+    var siteApps by Bool(true) // whether sites on the home screen open without the bars
 
     var cacheSize by Num(0) // megabytes, or 0 to go by the free space
     var backgroundPlay by Bool(true)
@@ -90,6 +92,17 @@ class Prefs(ctx: Context) {
     var httpsFirst by Bool(true)
     var safeBrowsing by Bool(true)
     var lockPrivate by Bool(false)
+    var dns by Str("off") // see Dns.kt
+    var forgetSites by Bool(false) // see Forget.kt
+    var forgetNot by Str("[]")
+    var forgetSeen by Str("[]")
+
+    // Backup; see Backup.kt
+    var backupEvery by Str("off") // off, day, week
+    var backupFolder by Str("")
+    var backupLast by Str("") // times are kept as text, as they are too long for a number here
+    var backupTried by Str("")
+    var backupFailed by Bool(false)
 
     // Passwords; they are kept by Vault, because they are secret
     var savePasswords by Bool(true)
@@ -185,14 +198,14 @@ class DownloadRow(val id: Long, val managerId: Long, val name: String, val url: 
     companion object { const val OWN = -2L }
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 3) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, url TEXT, home INTEGER NOT NULL DEFAULT 0, pos INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, time INTEGER NOT NULL, visits INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE INDEX history_time ON history(time)")
         db.execSQL("CREATE TABLE scripts(id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, code TEXT NOT NULL, required TEXT NOT NULL DEFAULT '', vals TEXT NOT NULL DEFAULT '{}', source TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE downloads(id INTEGER PRIMARY KEY, manager INTEGER NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, uri TEXT NOT NULL, time INTEGER NOT NULL)")
-        onUpgrade(db, 1, 3)
+        onUpgrade(db, 1, 4)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -205,6 +218,10 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 3) {
         if (from < 3 && db.rawQuery("SELECT 1 FROM sqlite_master WHERE name='home'", null).use { it.count > 0 }) {
             db.execSQL("INSERT INTO bookmarks(title, url) SELECT title, url FROM home WHERE url NOT IN (${FIRST_HOME.joinToString { "?" }}) AND url NOT IN (SELECT url FROM bookmarks WHERE url IS NOT NULL)", FIRST_HOME.toTypedArray())
             db.execSQL("DROP TABLE home")
+        }
+        if (from < 4) {
+            db.execSQL("CREATE TABLE marks(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL, passage TEXT NOT NULL, lead TEXT NOT NULL, tail TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', time INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX marks_url ON marks(url)")
         }
     }
 
@@ -320,6 +337,16 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 3) {
 
     /** Downloads which were running when the app was killed are only paused. */
     fun pauseDownloads(running: Int, waiting: Int, paused: Int) = writableDatabase.update("downloads", cv("status" to paused), "manager=? AND status IN (?,?)", arrayOf("${DownloadRow.OWN}", "$running", "$waiting"))
+
+    // Highlights
+    private val markColumns = "id,url,title,quote,passage,lead,tail,note,time"
+    private fun markRow(c: Cursor) = Mark(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getString(6), c.getString(7), c.getLong(8))
+    fun marks() = query("SELECT $markColumns FROM marks ORDER BY time DESC", map = ::markRow)
+    fun marks(url: String) = query("SELECT $markColumns FROM marks WHERE url=? ORDER BY id", url, map = ::markRow)
+    fun mark(id: Long) = query("SELECT $markColumns FROM marks WHERE id=?", "$id", map = ::markRow).firstOrNull()
+    fun addMark(m: Mark) = writableDatabase.insert("marks", null, cv("url" to m.url, "title" to m.title, "quote" to m.quote, "passage" to m.text, "lead" to m.lead, "tail" to m.tail, "note" to m.note, "time" to m.time))
+    fun noteMark(id: Long, note: String) = writableDatabase.update("marks", cv("note" to note), "id=?", arrayOf("$id"))
+    fun deleteMark(id: Long) = writableDatabase.delete("marks", "id=?", arrayOf("$id"))
 
     // Reading list
     fun reading() = query("SELECT id,url,title,time,read FROM reading ORDER BY read, time DESC") { Visit(it.getLong(0), it.getString(1), it.getString(2), it.getLong(3)) to (it.getInt(4) == 1) }

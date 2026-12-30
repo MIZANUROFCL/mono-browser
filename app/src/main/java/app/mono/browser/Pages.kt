@@ -31,7 +31,7 @@ private fun BrowserActivity.go(url: String) {
     showTab()
 }
 
-private fun BrowserActivity.readText(u: Uri) = contentResolver.openInputStream(u)!!.use { String(it.readUpTo(50 shl 20)) }
+fun BrowserActivity.readText(u: Uri) = contentResolver.openInputStream(u)!!.use { String(it.readUpTo(50 shl 20)) }
 fun BrowserActivity.writeText(u: Uri, s: String) = contentResolver.openOutputStream(u, "wt")!!.use { it.write(s.toByteArray()) }
 
 // region Bookmarks
@@ -208,15 +208,67 @@ fun BrowserActivity.settingsPage() {
         section(R.drawable.ic_settings_2, R.string.site_settings) { sitesPage() }
         section(R.drawable.ic_eye_off, R.string.privacy) { privacySettings() }
         section(R.drawable.ic_file_code, R.string.scripts) { scriptsPage() }
-        section(R.drawable.ic_database, R.string.backup) { backupSheet() }
+        section(R.drawable.ic_database, R.string.backup) { backupPage() }
         section(R.drawable.ic_circle_arrow_up, R.string.updates) { updateSettings() }
         section(R.drawable.ic_check, R.string.default_browser) { askDefault() }
         addView(text(s(R.string.app_name) + " " + BuildConfig.VERSION_NAME + "  ·  " + s(R.string.licenses), 12.5f, t.text2).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(28), dp(24), dp(12)) })
-    })
+    }, icon(R.drawable.ic_search, label = s(R.string.search_settings)) { findSetting() })
     page.reopen = { settingsPage() }
 }
 
+/** One switch or choice, and the way to the page it is on. */
+class Setting(val title: String, val sub: String, val page: String, val open: () -> Unit)
+
+private var gather: ((String, () -> Unit, LinearLayout) -> Unit)? = null
+
+/** Every setting there is. The pages are built as if to be shown, so that none can be forgotten here. */
+fun BrowserActivity.allSettings(): List<Setting> {
+    val out = ArrayList<Setting>()
+    val pages = listOf(::appearanceSettings, ::safariSettings, ::homeSettings, ::searchSettings, ::browsingSettings, ::downloadSettings, ::adSettings, ::listSettings, ::autofillSettings, ::sitesPage, ::privacySettings, ::forgetPage, ::blockedPage, ::backupPage)
+    gather = { page, open, col ->
+        out.add(Setting(page, "", s(R.string.settings), open))
+        for (i in 0 until col.childCount) (col.getChildAt(i) as? UiActivity.Row)?.let { r -> out.add(Setting("${r.title.text}", "${r.sub.text}", page) { open(); point("${r.title.text}") }) }
+    }
+    try { for (p in pages) p() } finally { gather = null }
+    for ((title, open) in listOf<Pair<Int, () -> Unit>>(R.string.vpn to { vpnPage() }, R.string.extensions to { extensionsPage() }, R.string.scripts to { scriptsPage() }, R.string.themes to { themesPage() },
+        R.string.updates to { updateSettings() }, R.string.default_browser to { askDefault() })) out.add(Setting(s(title), "", s(R.string.settings), open))
+    return out
+}
+
+/** Brings a row of the page on top into view, and makes it blink. */
+private fun BrowserActivity.point(title: String) {
+    val v = overlays.lastOrNull()?.view ?: return
+    fun find(v: View): UiActivity.Row? = if (v is UiActivity.Row) v.takeIf { "${it.title.text}" == title } else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+    val r = find(v) ?: return
+    r.postDelayed({
+        (r.parent?.parent as? android.widget.ScrollView)?.let { it.smoothScrollTo(0, maxOf(0, r.top - it.height / 3)) }
+        r.animate().alpha(.25f).setStartDelay(260).setDuration(220).withEndAction { r.animate().alpha(1f).setStartDelay(0).setDuration(420) }
+    }, 60)
+}
+
+private fun BrowserActivity.findSetting() {
+    val all = allSettings()
+    val rows = Rows<Setting> { x -> set(0, x.title, x.page) }
+    val box = input(s(R.string.search_settings))
+    box.addTextChangedListener(object : android.text.TextWatcher {
+        override fun afterTextChanged(e: android.text.Editable) {
+            val words = e.toString().trim().lowercase().split(' ').filter { it.isNotEmpty() }
+            fun has(t: String) = words.all { it in t.lowercase() }
+            // What is called so comes before what only mentions it.
+            rows.items = if (words.isEmpty()) emptyList() else (all.filter { has(it.title) } + all.filter { !has(it.title) && has(it.title + " " + it.sub + " " + it.page) }).take(60)
+        }
+        override fun beforeTextChanged(x: CharSequence, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(x: CharSequence, a: Int, b: Int, c: Int) {}
+    })
+    Page(s(R.string.search_settings), column {
+        addView(box, lp(MATCH, WRAP, l = 16, top = 4, r = 16, b = 6))
+        addView(list(rows, { hideKeyboard(); it.open() }), lp(MATCH, 0, 1f))
+    }).reopen = { findSetting() }
+    showKeyboard(box)
+}
+
 fun BrowserActivity.settings(title: Int, again: () -> Unit, f: LinearLayout.() -> Unit) {
+    gather?.let { return it(s(title), again, column(f)) }
     // Only the main page has icons: in front of every switch they are just noise.
     Page(s(title), scrolling { f(); for (i in 0 until childCount) (getChildAt(i) as? UiActivity.Row)?.run { image.visibility = View.GONE } }).reopen = again
 }
@@ -312,6 +364,7 @@ private fun BrowserActivity.browsingSettings(): Unit = settings(R.string.browsin
     addView(toggleRow(R.drawable.ic_maximize, s(R.string.force_zoom), null, prefs.forceZoom) { prefs.forceZoom = it })
     addView(row(R.drawable.ic_user_round_cog, s(R.string.user_agent)) { userAgentSheet() })
     addView(toggleRow(R.drawable.ic_puzzle, s(R.string.ext_in_menu), null, prefs.showExtensions) { prefs.showExtensions = it })
+    addView(toggleRow(R.drawable.ic_highlighter, s(R.string.highlights), s(R.string.highlights_sub), prefs.highlights) { prefs.highlights = it })
     addView(header(s(R.string.gestures)))
     addView(toggleRow(R.drawable.ic_arrow_right, s(R.string.swipe_tabs), s(R.string.swipe_tabs_sub), prefs.swipeTabs) { prefs.swipeTabs = it })
     addView(toggleRow(R.drawable.ic_rotate_cw, s(R.string.pull_refresh), null, prefs.pullRefresh) { prefs.pullRefresh = it })
@@ -335,6 +388,16 @@ private fun BrowserActivity.privacySettings(): Unit = settings(R.string.privacy,
     addView(toggleRow(R.drawable.ic_shield, s(R.string.do_not_track), null, prefs.doNotTrack) { prefs.doNotTrack = it; reloadScripts() })
     addView(toggleRow(R.drawable.ic_fingerprint, s(R.string.shield), s(R.string.shield_sub), prefs.shield) { v -> prefs.shield = v; tabs.forEach { it.applySettings() } })
     addView(toggleRow(R.drawable.ic_link, s(R.string.clean_links), s(R.string.clean_links_sub), prefs.cleanLinks) { prefs.cleanLinks = it })
+    if (Vpn.able()) {
+        val ids = listOf("off") + Dns.SERVERS.map { it.id }
+        addView(option(R.drawable.ic_globe_lock, R.string.dns, listOf(s(R.string.off)) + Dns.SERVERS.map { it.name }, { ids.indexOf(prefs.dns) }) {
+            prefs.dns = ids[it]
+            Dns.apply()
+            if (it > 0) App.io({ Dns.works() }) { ok -> toast(s(if (ok == true) R.string.dns_works else R.string.dns_silent)) }
+        })
+        addView(text(s(R.string.dns_sub), 13, t.text2).apply { setPadding(dp(20), 0, dp(20), dp(10)) })
+    }
+    addView(row(R.drawable.ic_cookie, s(R.string.forget), s(R.string.forget_sub)) { forgetPage() })
     addView(toggleRow(R.drawable.ic_history, s(R.string.save_history), null, prefs.saveHistory) { prefs.saveHistory = it })
     addView(toggleRow(R.drawable.ic_power, s(R.string.clear_on_exit), s(R.string.clear_on_exit_sub), prefs.clearOnExit) { prefs.clearOnExit = it })
     addView(row(R.drawable.ic_trash_2, s(R.string.clear_data), s(R.string.clear_data_sub)) {
@@ -416,46 +479,5 @@ private fun BrowserActivity.askDefault() {
         if (rm.isRoleAvailable(RoleManager.ROLE_BROWSER)) { @Suppress("DEPRECATION") startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 99); return }
     }
     runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
-}
-
-private fun BrowserActivity.backupSheet() = menu(s(R.string.backup), listOf(
-    Triple(R.drawable.ic_upload, s(R.string.backup_create)) { pickDocument("application/json", "mono-backup.json") { u -> App.io({ writeText(u, makeBackup()) }) { toast(s(if (it == null) R.string.failed else R.string.saved)) } } },
-    Triple(R.drawable.ic_download, s(R.string.backup_restore)) { pickDocument("*/*") { u ->
-        App.io({ restoreBackup(readText(u)) }) { ok ->
-            if (ok == null) toast(s(R.string.failed)) else { reloadScripts(); Ads.reload { Ads.update() }; rebuild(); toast(s(R.string.restored)) }
-        }
-    } },
-))
-
-private val NOT_BACKED_UP = setOf("vpnOn", "vpnServer", "extChecked", "askedNotifications", "session", "homeImage", "blockedTotal", "update", "updateHushed", "updateAsked")
-
-private fun BrowserActivity.makeBackup(): String {
-    val p = JSONObject()
-    for ((k, v) in prefs.sp.all) if (k !in NOT_BACKED_UP) p.put(k, v)
-    return JSONObject().put("app", "mono").put("version", 1).put("settings", p)
-        .put("bookmarks", BookmarkHtml.write(db.bookmarkTree()))
-        .put("scripts", JSONArray(db.scripts().map { JSONObject().put("code", it.code).put("required", it.required).put("source", it.source).put("on", it.enabled) }))
-        .put("pictures", JSONObject().also { o -> for (l in Themes.all) if (l.picture) runCatching { o.put(l.id, Base64.encodeToString(Themes.file(l.id).readBytes(), Base64.NO_WRAP)) } })
-        .put("rules", Ads.userRules).toString(1)
-}
-
-private fun BrowserActivity.restoreBackup(text: String) {
-    val o = JSONObject(text)
-    require(o.getString("app") in setOf("mono", "hawa")) // The app's first name.
-    val e = prefs.sp.edit()
-    val p = o.getJSONObject("settings")
-    for (k in p.keys()) if (k !in NOT_BACKED_UP) when (val v = p.get(k)) { is Boolean -> e.putBoolean(k, v); is Int -> e.putInt(k, v); is String -> e.putString(k, v) }
-    if (!p.has("adListsVersion")) e.putInt("adListsVersion", 0) // Made before there were so many lists.
-    e.apply()
-    db.importBookmarks(BookmarkHtml.parse(o.getString("bookmarks")))
-    // From when the home page had shortcuts.
-    o.optJSONArray("home")?.objects()?.forEach { h -> val u = h.getString("url"); if (u !in Db.FIRST_HOME && db.bookmark(u) == null) db.addBookmark(h.getString("title"), u, 0) }
-    val have = db.scripts().map { it.code }.toSet()
-    for (x in o.getJSONArray("scripts").objects()) if (x.getString("code") !in have) db.addScript(x.getString("code"), x.getString("required"), x.getString("source")).also { id -> db.enableScript(id, x.getBoolean("on")) }
-    val pictures = o.optJSONObject("pictures")
-    // Only for themes which were read well, so that no name in the file can lead out of the folder.
-    if (pictures != null) for (l in Themes.all) if (pictures.has(l.id)) Themes.file(l.id).writeBytes(Base64.decode(pictures.getString(l.id), Base64.DEFAULT))
-    Themes.forget()
-    Ads.userRules = o.getString("rules")
 }
 // endregion

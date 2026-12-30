@@ -669,6 +669,10 @@ abstract class UiActivity : Activity() {
 
     fun showKeyboard(v: View) {
         v.requestFocus()
+        // While the app is still opening there is nothing to type into yet.
+        if (!hasWindowFocus() && v.isAttachedToWindow) return v.viewTreeObserver.addOnWindowFocusChangeListener(object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+            override fun onWindowFocusChanged(on: Boolean) { if (on) { v.viewTreeObserver.removeOnWindowFocusChangeListener(this); if (v.isAttachedToWindow) showKeyboard(v) } }
+        })
         v.postDelayed({ (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(v, 0) }, 60)
     }
 
