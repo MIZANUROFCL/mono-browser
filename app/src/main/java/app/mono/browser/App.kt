@@ -25,7 +25,6 @@ class App : Application() {
         ctx = this
         prefs = Prefs(this)
         db = Db(this)
-        ui { WebCache.apply() }
         db.pauseDownloads(android.app.DownloadManager.STATUS_RUNNING, android.app.DownloadManager.STATUS_PENDING, android.app.DownloadManager.STATUS_PAUSED)
         Vpn.start()
         // Asking the phone about its video chips takes a moment, which the first page should not wait for.

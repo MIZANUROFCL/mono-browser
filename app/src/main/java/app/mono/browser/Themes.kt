@@ -117,7 +117,30 @@ object Themes {
     fun backdrop(l: Look): Backdrop? {
         if (!l.picture) return null
         last?.let { (of, b) -> if (of.id == l.id && of.blur == l.blur) return b }
-        return runCatching { BitmapFactory.decodeFile(file(l.id).path)?.let { backdrop(it, l.blur) } }.getOrNull()?.also { last = l to it }
+        return runCatching { soft(l) }.getOrNull()?.also { last = l to it }
+    }
+
+    /** Softening a picture takes a moment, so it is done once; the results are small files. */
+    private fun soft(l: Look): Backdrop? {
+        val whole = file(l.id)
+        val cache = File(App.ctx.cacheDir, "themes")
+        fun kept(blur: Int) = File(cache, "${l.id}-${whole.lastModified()}-$blur.png")
+        val clear = l.blur <= 0
+        val (a, b) = kept(l.blur) to kept(maxOf(l.blur, 45))
+        val back = BitmapFactory.decodeFile((if (clear) whole else a).path)
+        val menu = if (back == null) null else if (a == b) back else BitmapFactory.decodeFile(b.path)
+        if (back != null && menu != null) return Backdrop(back, menu)
+        val made = backdrop(BitmapFactory.decodeFile(whole.path) ?: return null, l.blur)
+        App.io({
+            cache.mkdirs()
+            cache.listFiles().orEmpty().filter { it.name.startsWith(l.id + "-") }.forEach { it.delete() }
+            for ((f, x) in listOf(a to made.home, b to made.panel)) if (f != a || !clear) {
+                val t = File(f.path + ".tmp")
+                t.outputStream().use { x.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                t.renameTo(f)
+            }
+        })
+        return made
     }
 
     fun backdrop(b: Bitmap, blur: Int) = Backdrop(blurred(b, blur), blurred(b, maxOf(blur, 45)))

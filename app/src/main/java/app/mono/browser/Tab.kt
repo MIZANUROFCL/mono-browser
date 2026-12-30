@@ -56,6 +56,8 @@ class Web(val theme: ContextThemeWrapper) : WebView(theme) {
     var tab: Tab? = null
     var hasPort = false
 
+    init { Vpn.go() }
+
     // A page which thinks it is out of sight stops its video.
     override fun onWindowVisibilityChanged(v: Int) = super.onWindowVisibilityChanged(if (v != VISIBLE && tab?.stays == true) VISIBLE else v)
 
@@ -126,7 +128,7 @@ A.dispatchEvent=function(e){if(e&&e.type==='click')note(this);return EventTarget
 addEventListener('click',function(e){var t=e.composedPath()[0];note(t&&t.closest&&t.closest('a'))},true)}catch(e){}})()"""
 
     fun reload() {
-        val native = supports(WebViewFeature.DOCUMENT_START_SCRIPT)
+        val native by lazy { supports(WebViewFeature.DOCUMENT_START_SCRIPT) }
         val out = arrayListOf(App.ctx.assets.open("rtc.js").bufferedReader().use { it.readText() }.replace("%KEY%", adKey), App.ctx.assets.open("ads.js").bufferedReader().use { it.readText() }.replace("%KEY%", adKey), KEEP_BLOBS)
         out.add(App.ctx.assets.open("saver.js").bufferedReader().use { it.readText() }.replace("%KEY%", adKey))
         out.add(App.ctx.assets.open("shield.js").bufferedReader().use { it.readText() }.replace("%KEY%", adKey))
@@ -349,6 +351,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
 
     fun ensure(restore: Boolean = true): Web {
         web?.let { return it }
+        a.readyEngine()
         val w = create()
         web = w
         val s = saved

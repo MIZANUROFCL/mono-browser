@@ -144,9 +144,17 @@ object Vpn {
     /** While blocked, pages get a proxy where nobody is home. Unlike a check of each request this also stops web sockets. */
     private val wanted get() = if (state == State.ON) port else if (blocked) NOBODY else 0
 
+    /**
+     * Sending WebView somewhere starts the whole page engine, which the home page should not wait for. So while the app opens
+     * this is put off until the first WebView; its requests wait in [await] until it is done.
+     */
+    private var held = false
+
+    fun go() { if (held) { held = false; shut() } }
+
     private fun shut() {
         val to = wanted
-        if (to == sent || !supports(WebViewFeature.PROXY_OVERRIDE)) return
+        if (held || to == sent || !supports(WebViewFeature.PROXY_OVERRIDE)) return
         val c = ProxyController.getInstance()
         val done = Runnable { sent = to; if (wanted != to) App.ui { shut() } }
         if (to != 0) c.setProxyOverride(ProxyConfig.Builder().addProxyRule("127.0.0.1:$to").build(), { it.run() }, done) else c.clearProxyOverride({ it.run() }, done)
@@ -163,9 +171,9 @@ object Vpn {
         val mine = ++turn
         App.prefs.vpnOn = true
         set(State.CONNECTING)
-        // Pages could not be sent into the tunnel.
-        if (!able()) return set(State.FAILED, R.string.vpn_old_webview)
         work.execute {
+            // Pages could not be sent into the tunnel.
+            if (!able()) return@execute App.ui { if (mine == turn) set(State.FAILED, R.string.vpn_old_webview) }
             var answered = false
             var to = 0
             val r = runCatching {
@@ -251,6 +259,9 @@ object Vpn {
                 }
             })
         }
+        // Downloads may go on without any page.
+        held = true
+        App.ui(4000) { go() }
         if (App.prefs.vpnOn) if (servers().isNotEmpty()) connect() else App.prefs.vpnOn = false
     }
 

@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -42,7 +43,12 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewOutcomeReceiver
+import androidx.webkit.WebViewStartUpConfig
+import androidx.webkit.WebViewStartUpResult
+import androidx.webkit.WebViewStartupException
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -90,9 +96,7 @@ class BrowserActivity : UiActivity() {
     // region Lifecycle
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        runCatching { if (supports(WebViewFeature.MULTI_PROFILE)) ProfileStore.getInstance().deleteProfile(Tab.PRIVATE_PROFILE) }
         Extensions.load()
-        Scripts.reload()
         restoreSession()
         // Android itself may have closed the app while another one was in front; then there is a state, and the page is still wanted.
         if (state == null && prefs.startNew) freshTab()
@@ -102,9 +106,30 @@ class BrowserActivity : UiActivity() {
         Vpn.watchers.add(vpnWatch)
         Fast.ended = { row, ok -> if (hasWindowFocus()) toast(s(if (ok) R.string.saved_to_downloads else R.string.download_failed_name, row.name), if (ok) s(R.string.open) else s(R.string.show)) { if (ok) openDownload(row) else downloadsPage() } else DownloadService.tell(this, row, ok) }
         Ads.reload { Ads.update() }
-        runCatching { Ads.watchWorkers() }
+        // The home page needs no page engine, and starting it takes longer than all the rest: first the picture, then the engine.
+        Choreographer.getInstance().postFrameCallback { App.ui(60) { if (!isDestroyed) startEngine() } }
         if (Build.VERSION.SDK_INT >= 25) App.io({ addLauncherShortcuts() })
         if (state == null) handleIntent(intent)
+    }
+
+    private var engineReady = false
+
+    /** Starts the page engine so that the first page need not wait for it, on other threads as far as it can. */
+    private fun startEngine() {
+        if (engineReady) return
+        val done = WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException> { App.ui { if (!isDestroyed) readyEngine() } }
+        runCatching { WebViewCompat.startUpWebView(applicationContext, WebViewStartUpConfig.Builder(App.net).build(), done) }.onFailure { readyEngine() }
+    }
+
+    /** What has to be done before the first page is opened. */
+    fun readyEngine() {
+        if (engineReady) return
+        engineReady = true
+        Vpn.go()
+        Scripts.reload()
+        runCatching { if (supports(WebViewFeature.MULTI_PROFILE)) ProfileStore.getInstance().deleteProfile(Tab.PRIVATE_PROFILE) }
+        runCatching { Ads.watchWorkers() }
+        WebCache.apply()
     }
 
     override fun onNewIntent(i: Intent) {

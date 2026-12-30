@@ -35,6 +35,10 @@ let a site's own ads through (`Ads.strict`). The lists and the switch each belon
 needs no new version of the app. `tools/sites.cjs` opens real sites in Chromium with the app's own engine and `ads.js` and counts what gets
 through, with blocking on and off; its head says how to start it.
 
+The app opens on its home page without the page engine, which takes longer to start than everything else. `startEngine` in
+`BrowserActivity.kt` starts it right after the first picture; whatever needs it earlier goes through `readyEngine`. Keep calls to WebView,
+`ProxyController` and `ProfileStore` out of `App.onCreate` and `onCreate`.
+
 An update is installed only if the file has the size and SHA-256 digest GitHub gives for it and the same package name; Android itself then checks
 that it is signed with the same key, and asks the user.
 

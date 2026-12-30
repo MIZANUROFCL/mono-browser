@@ -222,4 +222,16 @@ class LookTest {
         a.prefs.themes = "nonsense"; assertTrue(Themes.all.isEmpty())
         assertNotNull(JSONObject(Look("t", "n").json().toString()))
     }
+
+    @Test fun aPictureIsSoftenedOnce() {
+        val l = Look("soft", "Soft", true, blur = 20)
+        Themes.save(l, picture(Color.RED, Color.BLUE))
+        fun small() = File(App.ctx.cacheDir, "themes").listFiles().orEmpty().filter { it.name.startsWith("soft-") }.associate { it.name to it.lastModified() }
+        val first = Themes.backdrop(l)!!
+        for (i in 1..100) if (small().size < 2 || small().keys.any { it.endsWith(".tmp") }) { Thread.sleep(20); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        val kept = small(); assertEquals(2, kept.size)
+        Themes.forget()
+        val again = Themes.backdrop(l)!!
+        assertTrue(first.home.sameAs(again.home)); assertTrue(first.panel.sameAs(again.panel)); assertEquals(kept, small())
+    }
 }
