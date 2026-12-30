@@ -205,23 +205,36 @@ function pruner(paths, needles, stack) {
   };
 }
 function jsonText(edit) { return function (t) { try { var o = parse(t); return edit(o) ? stringify(o) : t; } catch (e) { return t; } }; }
-function eachJson(edit) {
+/** Edits everything the page reads as JSON, or only texts which are [like] that. */
+function eachJson(edit, like) {
+  if (like) proxy('JSON.parse', function (go, x) { var o = go(); try { if (like(String(x[0]))) edit(o); } catch (e) {} return o; });
+  if (like) return;
   proxy('JSON.parse', function (go) { var o = go(); try { edit(o); } catch (e) {} return o; });
   proxy('Response.prototype.json', function (go) { return go().then(function (o) { try { edit(o); } catch (e) {} return o; }); });
 }
-/** A small part of JSONPath: ".a", "..a", ".*", "[?.a]", "[?.a==1]", "[?.a*=\"x\"]", then nothing (delete), "=json" or "+=json". */
+/** A small part of JSONPath: ".a", "..a", ".*", "./re/", "[?.a]", "[?.*.a]", "[?..a]", "[?.a==1]", "[?.a*=\"x\"]", then nothing (delete), "=json" or "+=json". */
 function jsonPath(q) {
+  q = q.replace(/^v2:/, '');
   var steps = [], i = q[0] === '$' ? 1 : 0, m, act = null;
+  var KEY = '(\\.\\.?)(\\/(?:[^\\/\\\\]|\\\\.)+\\/|[\\w$-]+|\\*)', step = new RegExp('^' + KEY), test = new RegExp('^\\[\\?((?:' + KEY + ')+)(?:(==|\\*=|\\^=|\\$=|!=|=)(\\/(?:[^\\/\\\\]|\\\\.)+\\/|"(?:[^"\\\\]|\\\\.)*"|[\\w.-]+))?\\]');
   while (i < q.length) {
     var s = q.slice(i);
     if ((m = /^\+?=/.exec(s))) { var rp = /^repl\((.*)\)$/.exec(s.slice(m[0].length)); act = rp ? ['repl', parse(rp[1])] : [m[0], parse(s.slice(m[0].length))]; break; }
-    if ((m = /^(\.\.?)([\w$-]+|\*)/.exec(s))) { steps.push([m[1], m[2]]); i += m[0].length; }
-    else if ((m = /^\[\?((?:\.[\w$-]+)+)(?:(==|\*=|\^=|\$=|!=|=)(\/(?:[^\/\\]|\\.)+\/|"(?:[^"\\]|\\.)*"|[\w.-]+))?\]/.exec(s))) { steps.push(['?', m[1].slice(1).split('.'), m[2], m[3]]); i += m[0].length; }
+    if ((m = step.exec(s))) { steps.push([m[1], m[2]]); i += m[0].length; }
+    else if ((m = test.exec(s))) { var ks = [], k, t = m[1]; while (t && (k = step.exec(t))) { ks.push([k[1], k[2]]); t = t.slice(k[0].length); } steps.push(['?', ks, m[4], m[5]]); i += m[0].length; }
     else if ((m = /^\[(\d+|\*|"[^"]+")\]/.exec(s))) { steps.push(['.', m[1].replace(/"/g, '')]); i += m[0].length; }
     else return null;
   }
-  function fits(v, st) {
-    for (var j = 0; j < st[1].length; j++) { if (v === null || typeof v !== 'object' || !(st[1][j] in v)) return false; v = v[st[1][j]]; }
+  /** Calls fn(owner, key) for what one step leads to, until fn returns true. */
+  function each(n, st, fn) {
+    if (n === null || typeof n !== 'object') return false;
+    var k = st[1], re = k[0] === '/' && k.length > 2 ? toRegex(k) : null;
+    if (k === '*' || re ? Object.keys(n).some(function (x) { return (!re || re.test(x)) && fn(n, x); }) : k in n && fn(n, k)) return true;
+    return st[0] === '..' && Object.keys(n).some(function (x) { return each(n[x], st, fn); });
+  }
+  function fits(v, st, at) {
+    at = at || 0;
+    if (at < st[1].length) return each(v, st[1][at], function (o, k) { return fits(o[k], st, at + 1); });
     if (!st[2]) return true;
     if (st[3][0] === '/') return toRegex(st[3]).test(v);
     var w = st[3][0] === '"' ? parse(st[3]) : /^-?[\d.]+$/.test(st[3]) ? +st[3] : CONST[st[3]], t = String(v);
@@ -234,11 +247,7 @@ function jsonPath(q) {
       at.forEach(function (x) {
         var v = x[0][x[1]];
         if (st[0] === '?') { if (fits(v, st)) next.push(x); return; }
-        (function go(n) {
-          if (n === null || typeof n !== 'object') return;
-          if (st[1] === '*') Object.keys(n).forEach(function (k) { next.push([n, k]); }); else if (st[1] in n) next.push([n, st[1]]);
-          if (st[0] === '..') Object.keys(n).forEach(function (k) { go(n[k]); });
-        })(v);
+        each(v, st, function (o, k) { next.push([o, k]); });
       });
       at = next;
     });
@@ -407,11 +416,36 @@ var S = {
   'json-prune': function (a) { var p = pruner(a[0], a[1], a[2]); if (a[0]) eachJson(p); },
   'json-prune-fetch-response': function (a) { editFetch(requestTest(options(a, 2).propsToMatch), jsonText(pruner(a[0], a[1]))); },
   'json-prune-xhr-response': function (a) { editXhr(requestTest(options(a, 2).propsToMatch), jsonText(pruner(a[0], a[1]))); },
-  'json-edit': function (a) { var q = jsonPath(a[0]); if (q) eachJson(q); },
+  'json-edit': function (a) { var q = jsonPath(a[0]), o = options(a, 1); if (q) eachJson(q, o.matches && tester(o.matches)); },
   'trusted-edit-inbound-object': function (a) { var q = jsonPath(a[2]); if (q) proxy(a[0], function (go, x) { try { q(x[+a[1] || 0]); } catch (e) {} return go(); }); },
   'json-edit-fetch-response': function (a) { var q = jsonPath(a[0]); if (q) editFetch(requestTest(options(a, 1).propsToMatch), jsonText(q)); },
   'json-edit-xhr-response': function (a) { var q = jsonPath(a[0]); if (q) editXhr(requestTest(options(a, 1).propsToMatch), jsonText(q)); },
   'jsonl-edit-xhr-response': function (a) { var q = jsonPath(a[0]); if (q) editXhr(requestTest(options(a, 1).propsToMatch), function (t) { return t.split('\n').map(jsonText(q)).join('\n'); }); },
+  'json-edit-fetch-request': function (a) {
+    var q = jsonPath(a[0]), t = requestTest(options(a, 1).propsToMatch), e = q && jsonText(q);
+    if (q) proxy('fetch', function (go, x) { try { if (x[1] && typeof x[1].body === 'string' && t(requestOf(x))) x[1] = Object.assign({}, x[1], { body: e(x[1].body) }); } catch (y) {} return go(); });
+  },
+  'edit-object-on-setter': function (a) { var q = jsonPath(a[1] || ''); if (q) trap(a[0], { set: function (x) { try { if (x && typeof x === 'object') q(x); } catch (e) {} return false; } }); },
+  'trusted-create-html': function (a) {
+    ready('interactive', function () {
+      var p = D.querySelector(a[0]); if (!p || !a[1]) return;
+      var h = a[1]; if (W.trustedTypes) try { h = W.trustedTypes.createPolicy('mono' + Math.random(), { createHTML: function (x) { return x; } }).createHTML(h); } catch (e) {}
+      var n = Array.from(new DOMParser().parseFromString(h, 'text/html').body.childNodes).map(function (x) { return D.importNode(x, true); });
+      n.forEach(function (x) { p.appendChild(x); });
+      if (+a[2]) later(function () { n.forEach(function (x) { x.remove(); }); }, +a[2]);
+    });
+  },
+  // For pages which look whether something of theirs is still to be seen.
+  'spoof-css': function (a) {
+    var o = {}; for (var i = 1; i < a.length; i += 2) o[a[i].replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); })] = a[i + 1];
+    var hit = function (e) { try { return e.matches(a[0]); } catch (x) { return false; } }, name = function (k) { return String(k).replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); }); };
+    proxy('getComputedStyle', function (go, x) {
+      var r = go(); if (!hit(x[0])) return r;
+      return new Proxy(r, { get: function (s, k) { if (k === 'getPropertyValue') return function (p) { return name(p) in o ? o[name(p)] : s.getPropertyValue(p); }; if (typeof k === 'string' && name(k) in o) return o[name(k)]; var v = Reflect.get(s, k, s); return typeof v === 'function' ? v.bind(s) : v; } });
+    });
+    if (+o.width || +o.height || parseInt(o.width, 10) || parseInt(o.height, 10)) proxy('Element.prototype.getBoundingClientRect', function (go, x, self) { var r = go(); return hit(self) ? new DOMRect(r.x, r.y, parseFloat(o.width) || r.width, parseFloat(o.height) || r.height) : r; });
+  },
+  'prevent-canvas': function (a) { var t = tester(a[0]); proxy('HTMLCanvasElement.prototype.getContext', function (go, x) { return t(String(x[0])) ? null : go(); }); },
   'set-cookie': function (a) { if (isSafe(a[1])) putCookie(a[0], a[1], 0, a[2]); },
   'set-cookie-reload': function (a) { if (isSafe(a[1]) && putCookie(a[0], a[1], 0, a[2])) location.reload(); },
   'trusted-set-cookie': function (a) { putCookie(a[0], stamp(a[1] || ''), seconds(a[2]), a[3], options(a, 4).domain); },

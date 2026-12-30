@@ -31,7 +31,7 @@ class ScreensTest {
     private lateinit var c: ActivityController<BrowserActivity>
     private val a get() = c.get()
 
-    @Before fun open() { c = Robolectric.buildActivity(BrowserActivity::class.java).setup(); settle() }
+    @Before fun open() { App.prefs.sp.edit().putLong("updateAsked", System.currentTimeMillis()).commit(); c = Robolectric.buildActivity(BrowserActivity::class.java).setup(); settle() }
     @After fun close() { c.pause().stop().destroy() }
 
     private fun settle() { repeat(4) { shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS); Thread.sleep(30) } }
@@ -411,7 +411,53 @@ class ScreensTest {
         val el = "https://easylist.to/easylist/"
         saved(el + "easylist.txt" to true, el + "easyprivacy.txt" to false, el + "fanboy-social.txt" to false, "https://ublockorigin.github.io/uAssets/thirdparties/easylist-annoyances.txt" to false, "https://mine.example/l.txt" to true)
         assertTrue(Ads.isOn(Ads.Group.ADS)); assertTrue(Ads.isOn(Ads.Group.ANNOYANCES)); assertTrue(Ads.isOn(Ads.Group.PROMOS)); assertTrue(Ads.isOn(Ads.Group.DANGER))
+        assertTrue(Ads.lists.first { it.name == "Mono – Fixes" }.enabled)
         assertFalse("trackers were off", Ads.isOn(Ads.Group.TRACKERS)); assertFalse(Ads.isOn(Ads.Group.SOCIAL)); assertTrue(Ads.lists.any { it.url == "https://mine.example/l.txt" && it.enabled })
         assertEquals(Ads.lists.size, Ads.lists.map { it.url }.toSet().size)
+    }
+
+    @Test fun aSiteCanBeBlockedFromWithin() {
+        fun on(x: String) = find(a.root, x) != null
+        a.tab.load("https://good.example/page"); settle()
+        val good = a.tab
+        a.openTab("https://shop.evil-ads.com/offer?x=1", parent = good); settle(); assertEquals(2, a.tabs.size)
+        a.menuSheet(); settle(); shot("block-menu"); tap(R.string.block_site)
+        assertEquals("back to where the user was", good, a.tab); assertEquals(1, a.tabs.size); assertEquals(listOf("evil-ads.com"), Blocked.all); shot("block-done")
+        a.tab.load("https://www.evil-ads.com/again"); settle()
+        assertEquals("https://good.example/page", a.tab.url); assertTrue(on(a.s(R.string.site_is_blocked, "evil-ads.com")))
+        a.openTab("https://evil-ads.com/pop", parent = a.tab); settle(); assertEquals("a tab opened for it goes away", 1, a.tabs.size); assertEquals(good, a.tab)
+        tap(R.string.open_anyway); assertEquals("https://evil-ads.com/pop", a.tab.url); assertEquals(null, Blocked.of(a.tab.url))
+        a.blockedPage(); settle(); shot("block-list"); tap("evil-ads.com"); assertTrue(Blocked.all.isEmpty()); backToPage()
+        a.goHome(); a.tab.load("https://a.github.io/x"); settle(); a.blockSite(); settle()
+        assertEquals("only this person's pages", listOf("a.github.io"), Blocked.all); assertTrue(a.tab.atHome)
+        tap(R.string.undo); assertTrue(Blocked.all.isEmpty()); assertEquals("https://a.github.io/x", a.tab.url)
+        assertFalse(Blocked.of("https://notevil.com/") != null)
+    }
+
+    @Test fun aSiteWithAProblem() {
+        a.tab.load("https://news.example/secret?token=1"); settle()
+        a.siteSheet(); settle(); shot("problem-site"); tap(R.string.site_problem); shot("problem"); tap(R.string.problem_broken)
+        assertEquals(false, a.prefs.site("news.example", "ads"))
+        tap(R.string.report)
+        assertTrue(a.tab.url.startsWith("https://github.com/MIZANUROFCL/mono-browser/issues/new?title=")); assertTrue("news.example" in a.tab.url); assertFalse("only the name leaves the phone", "secret" in a.tab.url || "token" in a.tab.url)
+        a.select(a.tabs.first { "news.example" in it.url && "github" !in it.url }); settle()
+        a.problemSheet(); settle(); shot("problem-off"); tap(R.string.problem_ads_on); assertEquals(null, a.prefs.site("news.example", "ads"))
+    }
+
+    private fun release(v: String, sum: String = "sha256:" + "a".repeat(64), at: String = "https://github.com/MIZANUROFCL/mono-browser/releases/download/v$v/mono-browser-$v.apk") =
+        """{"tag_name":"v$v","draft":false,"prerelease":false,"body":"- **Faster** start\n- New `things`\n\nSHA-256: `abc`","assets":[{"name":"mono-browser-$v.apk","size":5440359,"digest":"$sum","browser_download_url":"$at"}]}"""
+
+    @Test fun newVersionsAreTold() {
+        assertTrue(Updates.newer("1.10", "1.9")); assertTrue(Updates.newer("v2.0", "1.9.9")); assertFalse(Updates.newer("1.7", "1.7")); assertFalse(Updates.newer("1.7", "1.7.1"))
+        assertEquals(null, Updates.read(release("9.0", at = "https://evil.example/x.apk"))); assertEquals(null, Updates.read(release("9.0", sum = "")))
+        a.prefs.update = release("0.9"); assertEquals("older ones are nothing new", null, Updates.found())
+        for (dark in listOf("light", "dark")) {
+            a.prefs.theme = dark; a.prefs.updateHushed = ""; a.prefs.update = release("9.0"); a.rebuild(); settle()
+            shot("update-home-$dark"); tap(a.s(R.string.update_ready, "9.0")); shot("update-$dark")
+            assertNotNull(find(a.root, "•  Faster start\n•  New things")); backToPage()
+            a.prefs.updateHushed = "9.0"; a.showTab(); settle(); assertEquals("told once", null, find(a.root, a.s(R.string.update_ready, "9.0")))
+            a.settingsPage(); settle(); assertNotNull("but still in the settings", find(a.root, a.s(R.string.update_ready, "9.0"))); backToPage()
+        }
+        a.updateSettings(); settle(); shot("update-settings"); tap(R.string.update_tell); assertFalse(a.prefs.updateCheck); assertEquals(null, Updates.news())
     }
 }

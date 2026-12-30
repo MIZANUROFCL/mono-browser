@@ -14,17 +14,18 @@ It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or 
 
 ## Features
 
-- **Ad blocking:** ads, trackers, cookie notices, pop-ups and "turn off your ad blocker" messages, with lists from EasyList, uBlock Origin, Brave, AdGuard and URLhaus, your own rules, and an element picker.
+- **Ad blocking:** ads, trackers, cookie notices, pop-ups and "turn off your ad blocker" messages, with lists from EasyList, uBlock Origin, Brave, AdGuard and URLhaus, your own rules, and an element picker. A site you landed on by mistake can be blocked from the menu, and one that breaks can be reported from there too.
 - **VPN inside the browser:** add your own WireGuard server (`.conf` file, QR code or text). Only the browser's traffic goes through it, Android asks for no permission, and other apps are not touched. No server is included.
 - **Chrome extensions:** from the Chrome Web Store or a `.crx`/`.zip` file. Not every extension works; the limits are in [docs/CODE.md](docs/CODE.md).
 - **Tabs:** groups, pinning, swiping, a quick look at a link without opening it, and private tabs which can be locked with a fingerprint.
+- **Home page:** a search bar with a QR code scanner in it, and nothing else.
 - **Toolbar:** one slim row that shrinks while you scroll, a menu you pull up for all tools, or two rows if you prefer.
 - **Your look:** light and dark, themes from your own picture and colour, and tools in the order you like.
 - **Privacy:** fingerprinting protection, tracking codes cut from links, third-party cookies blocked, HTTPS first, permissions per site, a weekly report.
 - **Passwords and autofill:** kept encrypted on the phone, with CSV import and export.
 - **Downloads:** in up to 16 parts at once, with pause and resume.
 - **Reading:** reader mode, reading list, read aloud, translation, text size, dark pages.
-- **Tools:** user scripts, find in page, save as a file or PDF, page source, QR codes, video speed, background play, desktop site.
+- **Tools:** user scripts, find in page, save as a file or PDF, page source, QR codes (made and scanned on the phone), video speed, background play, desktop site.
 
 Nearly everything has its own switch in the settings.
 
@@ -34,7 +35,7 @@ Nearly everything has its own switch in the settings.
 2. Open it on the phone and allow your browser or file app to install apps if Android asks.
 3. Play Protect may say **App scan recommended**, because it has not seen the app before. Choose **Scan app**.
 
-New versions install over the old one and keep your data. The releases are for ARM phones, 64-bit and 32-bit.
+New versions install over the old one and keep your data. Mono looks for them once a day and offers to install them; Settings, Updates turns that off. The releases are for ARM phones, 64-bit and 32-bit.
 Every release is signed with the same key, whose certificate has this SHA-256 digest:
 
 ```
@@ -47,7 +48,7 @@ Check it with `apksigner verify --print-certs mono-browser-<version>.apk`.
 
 Mono has no account, no ads of its own and no analytics; bookmarks, history and passwords stay on the phone.
 Besides the pages you open, the app fetches filter lists from their publishers, search suggestions from a search engine while
-you type, site icons, and updates for extensions you installed. Safe Browsing and the page engine itself are part of
+you type, site icons, updates for extensions you installed, and once a day GitHub's page about the latest release of Mono (with a switch). Safe Browsing and the page engine itself are part of
 Android System WebView, which Google makes and which follows Google's own terms.
 
 ## Build

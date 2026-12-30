@@ -15,10 +15,13 @@ All sources are in `app/src/main/java/app/mono/browser`.
 | `Autofill.kt`, `assets/login.js` | Offers to save and fill in logins and personal details; their settings pages |
 | `SiteRules.kt` | Site settings: Ask first / Allow / Block for all sites and for single ones |
 | `Chromely.kt` | Reading list, closed tabs, tab menu, voice search, lock for private tabs |
-| `Safari.kt` | Features known from Safari: battery saving, privacy report, start page sections, their settings |
+| `Safari.kt` | Features known from Safari: battery saving, privacy report, home page colours, their settings |
 | `Groups.kt` | Tab groups: cards, the strip below the page, what can be done with a group |
 | `Media.kt` | Playing in the background, the size of the cache, and what `shield.js` needs to know |
 | `QuickSearch.kt` | The row of search engines next to the address being typed |
+| `Scanner.kt` | Reading QR codes with the camera or from a picture |
+| `Blocked.kt` | Sites the user blocked, and the sheet for a site that does not work |
+| `Updates.kt` | New versions of the app: asking GitHub, checking the download, handing it to Android |
 | `Vpn.kt` | The WireGuard servers, screens, and sending everything into the tunnel in `vpn/` |
 | `App.kt`, `Store.kt` | App-wide state, filter list updates, settings and database |
 
@@ -28,6 +31,12 @@ runs in every page and frame before its own scripts: it hides elements and carri
 WebView offers no way to block WebSockets, to see through CNAME aliases or to change response headers, so rules for those are skipped;
 Brave's list of trackers behind a site's own names stands in for the second. Of Brave's lists only what blocks is used, as its exceptions
 let a site's own ads through (`Ads.strict`). The lists and the switch each belongs to are in `Ads.DEFAULTS` in `App.kt`.
+`filters/mono.txt` is our own small list for what the others leave behind; phones read it from the `main` branch once a day, so a fix there
+needs no new version of the app. `tools/sites.cjs` opens real sites in Chromium with the app's own engine and `ads.js` and counts what gets
+through, with blocking on and off; its head says how to start it.
+
+An update is installed only if the file has the size and SHA-256 digest GitHub gives for it and the same package name; Android itself then checks
+that it is signed with the same key, and asks the user.
 
 `assets/shield.js` answers fingerprinting: what canvas, WebGL and offline audio give back is changed by a tiny amount which depends
 on the site and on this run of the app. Workers are out of its reach, and so are fonts, screen size, language and time zone.

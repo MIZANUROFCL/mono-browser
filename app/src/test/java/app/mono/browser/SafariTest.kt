@@ -78,8 +78,8 @@ class SafariTest {
     @Test fun everySwitchWorksAndTheMainOneTurnsAllOff() {
         a.settingsPage(); settle(); tap(a.s(R.string.safari)); shot("settings")
         for ((id, on) in listOf<Pair<Int, () -> Boolean>>(R.string.light_video to { a.prefs.lightVideo }, R.string.rest_videos to { a.prefs.restVideos }, R.string.no_autoplay to { a.prefs.noAutoplay },
-            R.string.bar_tint to { a.prefs.barTint }, R.string.mini_bar to { a.prefs.miniBar }, R.string.tab_groups to { a.prefs.tabGroups }, R.string.group_strip to { a.prefs.groupStrip }, R.string.frequent to { a.prefs.homeFrequent },
-            R.string.reading_list to { a.prefs.homeReading }, R.string.limit_device to { a.prefs.limitDevice }, R.string.privacy_report to { a.prefs.privacyReport })) {
+            R.string.bar_tint to { a.prefs.barTint }, R.string.mini_bar to { a.prefs.miniBar }, R.string.tab_groups to { a.prefs.tabGroups }, R.string.group_strip to { a.prefs.groupStrip },
+            R.string.limit_device to { a.prefs.limitDevice }, R.string.privacy_report to { a.prefs.privacyReport })) {
             val was = on(); tap(a.s(id)); assertEquals(!was, on()); tap(a.s(id)); assertEquals(was, on())
         }
         assertTrue(Saver.flags(a).isNotEmpty())
@@ -221,15 +221,29 @@ class SafariTest {
         a.reportPage(); settle(); assertNotNull(find(a.root, a.s(R.string.report_empty)))
     }
 
-    @Test fun startPageShowsWhatIsVisitedAndUnread() {
+    @Test fun startPageHasOnlyTheSearchAndTheScanner() {
         repeat(3) { a.db.visit("https://www.often.example/a", "Often") }
         a.db.addReading("https://long.example/", "A long read")
         a.prefs.blockedTotal = 1234
         a.showTab(); shot("home")
-        assertNotNull(find(a.root, "Often")); assertNotNull(find(a.root, "A long read"))
+        assertNull(find(a.root, "Often")); assertNull(find(a.root, "A long read")); assertNull(find(a.root, "YouTube"))
+        assertNotNull(find(a.root, a.s(R.string.search_hint))); assertNotNull(find(a.root, a.s(R.string.scan)))
         a.prefs.homeGradient = 1; a.showTab(); shot("home-colours")
-        a.prefs.safari = false; a.showTab(); settle()
-        assertNull(find(a.root, "Often")); assertNull(find(a.root, "A long read"))
+    }
+
+    @Test fun aCodeIsShownBeforeItIsOpened() {
+        for (light in listOf(false, true)) {
+            val m = Qr.encode("https://shop.example/a?b=1")!!
+            val n = (m.size + 8) * 4
+            val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            for (y in 0 until n) for (x in 0 until n) b.setPixel(x, y, if ((m.getOrNull(y / 4 - 4)?.getOrNull(x / 4 - 4) == true) != light) Color.BLACK else Color.WHITE)
+            assertEquals("https://shop.example/a?b=1", QrReader.read(b))
+        }
+        a.scanned("https://shop.example/a?b=1"); settle(); shot("scanned"); assertTrue(a.tab.atHome)
+        tap(a.s(R.string.open)); assertEquals("https://shop.example/a?b=1", a.tab.url)
+        a.scanned("just words"); settle(); assertNotNull(find(a.root, a.s(R.string.search)))
+        a.overlays.toList().forEach { it.close(false) }
+        a.scanPage(); settle(); shot("scan")
     }
 
     @Test fun tabsUnseenForLongGoToSleep() {
@@ -259,7 +273,6 @@ class SafariTest {
         }
         val red = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
         Icons.put("https://red.example/", red); settle()
-        a.db.addHome("Red", "https://red.example/")
         repeat(3) { a.db.visit("https://often.example/a", "Often") }
         a.db.addBookmark("Red", "https://red.example/", 0)
         for (theme in listOf("light", "dark")) {

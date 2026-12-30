@@ -1,6 +1,5 @@
 package app.mono.browser
 
-import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
 import android.view.View
@@ -8,11 +7,6 @@ import android.widget.LinearLayout
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
 import com.wireguard.config.Config
 import com.wireguard.config.Interface
 import com.wireguard.config.Peer
@@ -279,10 +273,6 @@ object Vpn {
     }
 
     /** The text of the QR code in a picture. */
-    fun readQr(b: android.graphics.Bitmap): String {
-        val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
-        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(b.width, b.height, px))), mapOf(DecodeHintType.TRY_HARDER to true)).text
-    }
 }
 
 fun BrowserActivity.vpnToggle() = when {
@@ -380,13 +370,7 @@ fun BrowserActivity.vpnPage() {
     val page = Page("VPN", scrolling {
         fill = vpnRows(this)
         addView(row(R.drawable.ic_file, s(R.string.vpn_from_file)) { pickDocuments("*/*") { u -> add(documentName(u)) { contentResolver.openInputStream(u)!!.use { String(it.readUpTo(1 shl 16)) } } } })
-        addView(row(R.drawable.ic_qr_code, s(R.string.vpn_from_qr)) { pickDocument("image/*") { u -> add("WireGuard") {
-            // A photo from the camera is far bigger than a code needs.
-            val bytes = contentResolver.openInputStream(u)!!.use { it.readUpTo(30 shl 20) }
-            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-            Vpn.readQr(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / 1000)) })!!)
-        } } })
+        addView(row(R.drawable.ic_qr_code, s(R.string.vpn_from_qr)) { pickDocument("image/*") { u -> add("WireGuard") { QrReader.read(this@vpnPage, u) } } })
         addView(row(R.drawable.ic_clipboard_paste, s(R.string.vpn_paste)) {
             val box = input("[Interface] …", "", multi = true)
             Sheet(s(R.string.vpn_paste)) { sh ->

@@ -47,7 +47,6 @@ class Prefs(ctx: Context) {
     var homeUrl by Str("")
     var homeTitle by Str("")
     var homeImage by Bool(false) // only read, for those who had one before there were themes
-    var homeShortcuts by Bool(true)
 
     // Search
     var engine by Str("Google")
@@ -112,6 +111,12 @@ class Prefs(ctx: Context) {
     var adLists by Str("")
     var adListsVersion by Num(0)
     var blockedTotal by Num(0)
+    var blockedSites by Str("[]") // see Blocked.kt
+
+    // New versions of the app; see Updates.kt
+    var updateCheck by Bool(true)
+    var update by Str("") // what GitHub said last
+    var updateHushed by Str("") // the version whose notice was closed
 
     // Known from Safari; see Safari.kt
     var safari by Bool(true)
@@ -125,8 +130,6 @@ class Prefs(ctx: Context) {
     var tabGroups by Bool(true)
     var groupStrip by Bool(true)
     var groupNames by Str("[]")
-    var homeFrequent by Bool(true)
-    var homeReading by Bool(true)
     var homeGradient by Num(0)
     var limitDevice by Bool(true)
     var privacyReport by Bool(true)
@@ -182,19 +185,14 @@ class DownloadRow(val id: Long, val managerId: Long, val name: String, val url: 
     companion object { const val OWN = -2L }
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 2) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, url TEXT, home INTEGER NOT NULL DEFAULT 0, pos INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, time INTEGER NOT NULL, visits INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE INDEX history_time ON history(time)")
         db.execSQL("CREATE TABLE scripts(id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, code TEXT NOT NULL, required TEXT NOT NULL DEFAULT '', vals TEXT NOT NULL DEFAULT '{}', source TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE downloads(id INTEGER PRIMARY KEY, manager INTEGER NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, uri TEXT NOT NULL, time INTEGER NOT NULL)")
-        db.execSQL("CREATE TABLE home(id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0)")
-        for ((t, u) in listOf(
-            "Google" to "https://www.google.com/", "YouTube" to "https://m.youtube.com/", "Facebook" to "https://m.facebook.com/",
-            "Wikipedia" to "https://www.wikipedia.org/", "Prothom Alo" to "https://www.prothomalo.com/", "GitHub" to "https://github.com/",
-        )) db.insert("home", null, cv("title" to t, "url" to u))
-        onUpgrade(db, 1, 2)
+        onUpgrade(db, 1, 3)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
@@ -203,6 +201,16 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 2) {
                 db.execSQL("ALTER TABLE downloads ADD COLUMN $c")
             db.execSQL("CREATE TABLE reading(id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, time INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0)")
         }
+        // The home page once had shortcuts. Those the user made are now bookmarks.
+        if (from < 3 && db.rawQuery("SELECT 1 FROM sqlite_master WHERE name='home'", null).use { it.count > 0 }) {
+            db.execSQL("INSERT INTO bookmarks(title, url) SELECT title, url FROM home WHERE url NOT IN (${FIRST_HOME.joinToString { "?" }}) AND url NOT IN (SELECT url FROM bookmarks WHERE url IS NOT NULL)", FIRST_HOME.toTypedArray())
+            db.execSQL("DROP TABLE home")
+        }
+    }
+
+    companion object {
+        /** The shortcuts which came with the app. */
+        val FIRST_HOME = listOf("https://www.google.com/", "https://m.youtube.com/", "https://m.facebook.com/", "https://www.wikipedia.org/", "https://www.prothomalo.com/", "https://github.com/")
     }
 
     private fun cv(vararg p: Pair<String, Any?>) = ContentValues().apply {
@@ -267,14 +275,6 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "mono.db", null, 2) {
         }
         return n
     }
-
-    // Home shortcuts
-    fun home() = query("SELECT id,0,title,url FROM home ORDER BY pos, id", map = ::bookmark)
-    fun addHome(title: String, url: String) = writableDatabase.insert("home", null, cv("title" to title, "url" to url, "pos" to home().size))
-    fun updateHome(id: Long, title: String, url: String) = writableDatabase.update("home", cv("title" to title, "url" to url), "id=?", arrayOf("$id"))
-    fun deleteHome(id: Long) = writableDatabase.delete("home", "id=?", arrayOf("$id"))
-    fun orderHome(ids: List<Long>) = ids.forEachIndexed { i, id -> writableDatabase.update("home", cv("pos" to i), "id=?", arrayOf("$id")) }
-    fun clearHome() = writableDatabase.delete("home", null, null)
 
     // History
     fun visit(url: String, title: String) {

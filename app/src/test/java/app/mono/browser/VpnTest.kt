@@ -147,7 +147,7 @@ class VpnTest {
         val text = conf()
         val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 600, 600)
         val b = android.graphics.Bitmap.createBitmap(IntArray(360000) { if (m[it % 600, it / 600]) -0x1000000 else -1 }, 600, 600, android.graphics.Bitmap.Config.ARGB_8888)
-        assertEquals(text, Vpn.readQr(b))
+        assertEquals(text, QrReader.read(b))
     }
 
     @Test fun theBestServerIsOneThatAnswers() {

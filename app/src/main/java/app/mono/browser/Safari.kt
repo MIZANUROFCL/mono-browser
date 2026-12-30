@@ -155,39 +155,6 @@ fun BrowserActivity.gradientRow(changed: () -> Unit): View = HorizontalScrollVie
     addView(line)
 }
 
-/** What the start page shows below the shortcuts. */
-fun BrowserActivity.homeSections(into: LinearLayout, fg: Int, picture: Boolean) {
-    if (tab.private || !prefs.safari) return
-    val wide = minOf(resources.displayMetrics.widthPixels - dp(40), dp(560))
-    fun card(title: Int, f: LinearLayout.() -> Unit) {
-        into.addView(text(s(title), 12.5f, if (picture) fg else t.text2, true).apply { if (picture) setShadowLayer(dp(4).toFloat(), 0f, 1f, 0xA0000000.toInt()) }, lp(wide, WRAP, top = 22, b = 8))
-        into.addView(column { if (picture) { background = round(alpha(t.surface, 0.88f), 20); clip(this, 20) }; f() }, lp(wide, WRAP))
-    }
-    if (prefs.homeFrequent && prefs.saveHistory) {
-        val have = db.home().mapNotNull { it.url }.map(Urls::displayHost).toSet()
-        val top = db.topHistory("", 40).filter { Urls.isWeb(it.url) && Urls.displayHost(it.url) !in have }.distinctBy { Urls.displayHost(it.url) }.take(3)
-        if (top.isNotEmpty()) card(R.string.frequent) {
-            for (v in top) addView(homeRow(v.url, v.title, picture) { db.deleteUrl(v.url); showTab() })
-        }
-    }
-    if (prefs.homeReading) {
-        val list = db.reading().filter { !it.second }.take(3)
-        if (list.isNotEmpty()) card(R.string.reading_list) {
-            for ((v, _) in list) addView(homeRow(v.url, v.title, picture) { db.deleteReading(v.id); showTab() })
-        }
-    }
-}
-
-private fun BrowserActivity.homeRow(url: String, title: String, picture: Boolean, remove: () -> Unit) = row(0, title.ifBlank { Urls.displayHost(url) }, Urls.displayHost(url)) { tab.load(url); showTab() }.apply {
-    this.title.maxLines = 1
-    sub.maxLines = 1
-    setPadding(dp(if (picture) 14 else 0), dp(6), dp(if (picture) 14 else 0), dp(6))
-    addView(siteTile(url, title, 34), 0, lp(dp(34), dp(34), r = 14))
-    setOnLongClickListener { menu(title, listOf(
-        Triple(R.drawable.ic_square_stack, s(R.string.open_background)) { openTab(url, background = true); Unit },
-        Triple(R.drawable.ic_trash_2, s(R.string.delete)) { remove() },
-    )); true }
-}
 // endregion
 
 fun BrowserActivity.safariSettings(): Unit = settings(R.string.safari, { safariSettings() }) {
@@ -213,9 +180,6 @@ fun BrowserActivity.safariSettings(): Unit = settings(R.string.safari, { safariS
     part(toggleRow(R.drawable.ic_layers, s(R.string.tab_groups), s(R.string.tab_groups_sub), prefs.tabGroups) { prefs.tabGroups = it; refresh(tab) })
     part(toggleRow(R.drawable.ic_minus, s(R.string.group_strip), s(R.string.group_strip_sub), prefs.groupStrip) { prefs.groupStrip = it; refresh(tab) })
 
-    part(header(s(R.string.home_page)))
-    part(toggleRow(R.drawable.ic_clock, s(R.string.frequent), s(R.string.frequent_sub), prefs.homeFrequent) { prefs.homeFrequent = it; home() })
-    part(toggleRow(R.drawable.ic_glasses, s(R.string.reading_list), s(R.string.home_reading_sub), prefs.homeReading) { prefs.homeReading = it; home() })
     part(header(s(R.string.home_colour)))
     part(gradientRow { home() })
 

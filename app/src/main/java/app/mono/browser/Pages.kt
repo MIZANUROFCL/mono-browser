@@ -71,7 +71,6 @@ fun BrowserActivity.bookmarksPage() {
             if (!b.isFolder) {
                 add(Triple(R.drawable.ic_plus, s(R.string.open_new_tab)) { overlays.toList().forEach { it.close(false) }; openTab(b.url!!); Unit })
                 add(Triple(R.drawable.ic_square_stack, s(R.string.open_background)) { openTab(b.url!!, background = true); Unit })
-                add(Triple(R.drawable.ic_house_plus, s(R.string.add_to_home)) { db.addHome(b.title, b.url!!); if (tab.atHome) showTab(); toast(s(R.string.saved)) })
                 add(Triple(R.drawable.ic_copy, s(R.string.copy_link)) { copy(b.url!!) })
             }
             add(Triple(R.drawable.ic_pencil, s(R.string.edit)) { editBookmark(b, b.title, b.url) { load() } })
@@ -195,6 +194,7 @@ private fun BrowserActivity.editorPage(title: String, box: EditText, save: () ->
 fun BrowserActivity.settingsPage() {
     val page = Page(s(R.string.settings), scrolling {
         fun section(icon: Int, title: Int, f: () -> Unit) = addView(row(icon, s(title)) { f() })
+        Updates.found()?.let { r -> addView(row(R.drawable.ic_circle_arrow_up, s(R.string.update_ready, r.version), s(R.string.update_ready_sub)) { updateSheet(r) }) }
         section(R.drawable.ic_palette, R.string.appearance) { appearanceSettings() }
         section(R.drawable.ic_compass, R.string.safari) { safariSettings() }
         section(R.drawable.ic_house, R.string.home_page) { homeSettings() }
@@ -209,6 +209,7 @@ fun BrowserActivity.settingsPage() {
         section(R.drawable.ic_eye_off, R.string.privacy) { privacySettings() }
         section(R.drawable.ic_file_code, R.string.scripts) { scriptsPage() }
         section(R.drawable.ic_database, R.string.backup) { backupSheet() }
+        section(R.drawable.ic_circle_arrow_up, R.string.updates) { updateSettings() }
         section(R.drawable.ic_check, R.string.default_browser) { askDefault() }
         addView(text(s(R.string.app_name) + " " + BuildConfig.VERSION_NAME + "  ·  " + s(R.string.licenses), 12.5f, t.text2).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(28), dp(24), dp(12)) })
     })
@@ -263,7 +264,6 @@ fun BrowserActivity.homeSettings(): Unit = settings(R.string.home_page, { homeSe
     fun changed() { if (tab.atHome) showTab() }
     addView(row(R.drawable.ic_type, s(R.string.home_title), prefs.homeTitle.ifBlank { s(R.string.app_name) }) { r -> ask(s(R.string.home_title), listOf(s(R.string.home_title) to prefs.homeTitle)) { prefs.homeTitle = it[0]; r.sub.text = it[0].ifBlank { s(R.string.app_name) }; changed() } })
     addView(row(R.drawable.ic_image, s(R.string.home_image), s(R.string.home_image_sub)) { themesPage() })
-    addView(toggleRow(R.drawable.ic_star, s(R.string.show_shortcuts), null, prefs.homeShortcuts) { prefs.homeShortcuts = it; changed() })
     addView(row(R.drawable.ic_link, s(R.string.custom_home), prefs.homeUrl.ifBlank { s(R.string.custom_home_sub) }) { r ->
         ask(s(R.string.custom_home), listOf("URL" to prefs.homeUrl)) { v ->
             val a = if (v[0].isBlank()) "" else Urls.asAddress(v[0]) ?: return@ask toast(s(R.string.bad_url))
@@ -375,6 +375,7 @@ private fun BrowserActivity.adSettings(): Unit = settings(R.string.ad_block, { a
     group(R.drawable.ic_zap, R.string.block_ai, R.string.block_ai_sub, Ads.Group.AI)
     group(R.drawable.ic_film, R.string.block_shorts, R.string.block_shorts_sub, Ads.Group.SHORTS)
     part(header(s(R.string.advanced)))
+    addView(row(R.drawable.ic_ban, s(R.string.blocked_sites), s(R.string.blocked_sites_sub, Blocked.all.size)) { blockedPage() })
     part(row(R.drawable.ic_file_text, s(R.string.filter_lists), s(R.string.filter_lists_sub, Ads.lists.count { it.enabled })) { listSettings() })
     part(row(R.drawable.ic_pencil, s(R.string.my_rules), s(R.string.my_rules_sub)) {
         val box = input("||ads.example.com^\nexample.com##.banner", Ads.userRules, multi = true)
@@ -426,14 +427,13 @@ private fun BrowserActivity.backupSheet() = menu(s(R.string.backup), listOf(
     } },
 ))
 
-private val NOT_BACKED_UP = setOf("vpnOn", "vpnServer", "extChecked", "askedNotifications", "session", "homeImage", "blockedTotal")
+private val NOT_BACKED_UP = setOf("vpnOn", "vpnServer", "extChecked", "askedNotifications", "session", "homeImage", "blockedTotal", "update", "updateHushed", "updateAsked")
 
 private fun BrowserActivity.makeBackup(): String {
     val p = JSONObject()
     for ((k, v) in prefs.sp.all) if (k !in NOT_BACKED_UP) p.put(k, v)
     return JSONObject().put("app", "mono").put("version", 1).put("settings", p)
         .put("bookmarks", BookmarkHtml.write(db.bookmarkTree()))
-        .put("home", JSONArray(db.home().map { JSONObject().put("title", it.title).put("url", it.url) }))
         .put("scripts", JSONArray(db.scripts().map { JSONObject().put("code", it.code).put("required", it.required).put("source", it.source).put("on", it.enabled) }))
         .put("pictures", JSONObject().also { o -> for (l in Themes.all) if (l.picture) runCatching { o.put(l.id, Base64.encodeToString(Themes.file(l.id).readBytes(), Base64.NO_WRAP)) } })
         .put("rules", Ads.userRules).toString(1)
@@ -448,8 +448,8 @@ private fun BrowserActivity.restoreBackup(text: String) {
     if (!p.has("adListsVersion")) e.putInt("adListsVersion", 0) // Made before there were so many lists.
     e.apply()
     db.importBookmarks(BookmarkHtml.parse(o.getString("bookmarks")))
-    db.clearHome()
-    for (h in o.getJSONArray("home").objects()) db.addHome(h.getString("title"), h.getString("url"))
+    // From when the home page had shortcuts.
+    o.optJSONArray("home")?.objects()?.forEach { h -> val u = h.getString("url"); if (u !in Db.FIRST_HOME && db.bookmark(u) == null) db.addBookmark(h.getString("title"), u, 0) }
     val have = db.scripts().map { it.code }.toSet()
     for (x in o.getJSONArray("scripts").objects()) if (x.getString("code") !in have) db.addScript(x.getString("code"), x.getString("required"), x.getString("source")).also { id -> db.enableScript(id, x.getBoolean("on")) }
     val pictures = o.optJSONObject("pictures")

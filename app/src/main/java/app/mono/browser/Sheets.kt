@@ -95,12 +95,13 @@ private fun BrowserActivity.toolItems(): List<Item> {
         Item("print_pdf", R.drawable.ic_printer, R.string.print_pdf, enabled = page) { print() },
         Item("resources", R.drawable.ic_radar, R.string.resources, enabled = web) { resourcesPage() },
         Item("block_element", R.drawable.ic_crosshair, R.string.block_element, enabled = web) { pickElement() },
+        Item("site_problem", R.drawable.ic_message_square_warning, R.string.site_problem, enabled = web) { problemSheet() },
+        Item("block_site", R.drawable.ic_ban, R.string.block_site, enabled = web) { blockSite() },
         Item("view_source", R.drawable.ic_code, R.string.view_source, enabled = page) { viewSource() },
         Item("scripts", R.drawable.ic_file_code, R.string.scripts) { scriptsPage() },
         Item("text_size", R.drawable.ic_a_large_small, R.string.text_size) { textSize() },
         Item("user_agent", R.drawable.ic_user_round_cog, R.string.user_agent) { userAgentSheet() },
         Item("fullscreen", R.drawable.ic_maximize, R.string.fullscreen, prefs.fullscreen) { prefs.fullscreen = !prefs.fullscreen; systemBars(prefs.fullscreen) },
-        Item("add_to_home", R.drawable.ic_house_plus, R.string.add_to_home, enabled = web) { editShortcut(null, tab.title, tab.url) },
         Item("add_to_launcher", R.drawable.ic_smartphone, R.string.add_to_launcher, enabled = web && Build.VERSION.SDK_INT >= 26) { pinToLauncher() },
         Item("site_info", R.drawable.ic_info, R.string.site_info, enabled = web) { siteSheet() },
         Item("auto_scroll", R.drawable.ic_chevrons_down, R.string.auto_scroll, enabled = page) { autoScroll() },
@@ -128,6 +129,7 @@ fun BrowserActivity.menuSheet() {
                 addView(text(tab.title.ifBlank { Urls.displayHost(tab.url) }, 15.5f, bold = true, lines = 1))
                 addView(text(Urls.displayHost(tab.url), 13, t.text2, lines = 1))
             }, lp(0, WRAP, 1f))
+            if (web) addView(icon(R.drawable.ic_ban, label = s(R.string.block_site)) { sh.close(); blockSite() }, lp(dp(48), dp(48)))
             addView(icon(R.drawable.ic_share_2, label = s(R.string.share)) { sh.close(); share(tab.url) }, lp(dp(48), dp(48)))
             addView(icon(R.drawable.ic_star, if (saved != null) t.accent else t.text, label = s(if (saved != null) R.string.edit_bookmark else R.string.add_bookmark)) { sh.close(); editBookmark(saved, tab.title, tab.url) }, lp(dp(48), dp(48)))
         })
@@ -521,6 +523,8 @@ fun BrowserActivity.siteSheet() {
         addView(toggleRow(R.drawable.ic_monitor, s(R.string.always_desktop), null, prefs.site(host, "desktop") ?: (prefs.userAgent == "desktop")) { tab.desktop = null; set("desktop", it, prefs.userAgent == "desktop") })
         val n = tab.cookiesFor(tab.url).orEmpty().split(';').count { it.isNotBlank() }
         addView(row(R.drawable.ic_cookie, s(R.string.cookies), resources.getQuantityString(R.plurals.cookie_count, n, n)) { cookiesSheet() })
+        addView(row(R.drawable.ic_message_square_warning, s(R.string.site_problem), s(R.string.site_problem_sub)) { sh.close(); problemSheet() })
+        addView(row(R.drawable.ic_ban, s(R.string.block_site), s(R.string.block_site_sub)) { sh.close(); blockSite() })
         addView(row(R.drawable.ic_settings_2, s(R.string.site_settings), s(R.string.site_settings_sub)) { sh.close(); hostSheet(host) })
     }.onClose = { if (changed) { tab.applySettings(); tab.reload() } }
 }

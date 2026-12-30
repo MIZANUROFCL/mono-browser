@@ -10,11 +10,11 @@ NAMES = """camera contact arrow-left arrow-right house menu search plus x star b
 venetian-mask image-off shield shield-check text-search book-open languages power code radar
 crosshair printer smartphone a-large-small cookie file-code info maximize wrench trash-2 pencil folder folder-plus
 chevron-right rotate-cw lock lock-open globe ellipsis-vertical link copy external-link image file file-text film music
-package check upload archive palette volume-2 square clipboard-paste house-plus arrow-up-left wind circle-x database
+package check upload archive palette volume-2 square clipboard-paste arrow-up-left wind circle-x database
 list-plus chevron-up chevron-down user-round-cog key-round square-stack type gauge qr-code eye pause play minus
 chevrons-down log-out settings-2 ban eye-off bell-off
 compass leaf chart-column globe-lock ungroup headphones hard-drive
-puzzle zap mic fingerprint glasses pin pin-off copy-plus store layers clock layout-grid""".split()
+puzzle zap mic fingerprint glasses pin pin-off copy-plus store layers clock layout-grid circle-arrow-up message-square-warning flag scan-qr-code""".split()
 
 def f(e, k, d=0.0): return float(e.get(k, d))
 

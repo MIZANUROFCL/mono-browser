@@ -139,6 +139,8 @@ object Ads {
     private const val E = "https://easylist.to/easylist/"
     private const val B = "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/"
     private const val F = "https://raw.githubusercontent.com/easylist/easylist/master/fanboy-addon/"
+    /** Our own, in the app's repository, so that a site can be fixed without a new version of the app. */
+    private const val M = "https://raw.githubusercontent.com/${Updates.REPO}/main/filters/"
     private const val EXPIRES = 4 * 86400_000L
 
     private class Default(val group: Group, val name: String, val url: String, val on: Boolean = true, val change: (String) -> String? = { it })
@@ -162,6 +164,7 @@ object Ads {
         Default(Group.ADS, "Brave – Extra rules", B + "brave-specific.txt", change = ::strict),
         Default(Group.ADS, "AdGuard Mobile Ads", "https://filters.adtidy.org/extension/ublock/filters/11.txt"),
         Default(Group.ADS, "Peter Lowe's hosts", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext"),
+        Default(Group.ADS, "Mono – Fixes", M + "mono.txt"),
         Default(Group.DANGER, "uBlock – Badware risks", U + "filters/badware.txt"),
         Default(Group.DANGER, "URLhaus – Malware sites", "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt", change = ::whole),
         Default(Group.DANGER, "uBlock – Resource abuse", U + "filters/resource-abuse.txt"),
@@ -183,7 +186,7 @@ object Ads {
         Default(Group.AI, "Fanboy – AI suggestions", F + "fanboy_ai_suggestions.txt", false),
         Default(Group.SHORTS, "Brave – YouTube Shorts", B + "yt-shorts.txt", false),
     )
-    private const val DEFAULTS_VERSION = 3
+    private const val DEFAULTS_VERSION = 4
 
     @Volatile var filters = FilterSet.of() ; private set
     @Volatile var user = FilterSet.of() ; private set
@@ -200,10 +203,12 @@ object Ads {
             val saved = if (p.adLists.isEmpty()) emptyList() else JSONArray(p.adLists).objects().map { FilterList(it.getString("name"), it.getString("url"), it.getBoolean("on"), it.getLong("updated")) }
             if (saved.isNotEmpty() && p.adListsVersion >= DEFAULTS_VERSION) return saved
             // First run, or an update of the app brought new lists. What the user added stays, and so does what was turned off.
-            fun off(g: Group) = saved.filter { l -> DEFAULTS.any { it.group == g && it.url == l.url && it.url !in WERE_OFF } }.let { l -> l.isNotEmpty() && l.none { it.enabled } }
+            val was = p.adListsVersion
+            fun chosen(url: String) = was > 2 || was == 2 && url !in WERE_OFF
+            fun off(g: Group) = saved.filter { l -> DEFAULTS.any { it.group == g && it.url == l.url && chosen(it.url) } }.let { l -> l.isNotEmpty() && l.none { it.enabled } }
             val all = DEFAULTS.map { d ->
                 val old = saved.firstOrNull { it.url == d.url }
-                FilterList(d.name, d.url, if (old != null && (old.enabled || d.name == "EasyList" || p.adListsVersion == 2 && d.url !in WERE_OFF)) old.enabled else d.on && !(p.adListsVersion == 2 && off(d.group)), old?.updated ?: 0)
+                FilterList(d.name, d.url, if (old != null && (old.enabled || d.name == "EasyList" || chosen(d.url))) old.enabled else d.on && !off(d.group), old?.updated ?: 0)
             } +
                 saved.filter { l -> DEFAULTS.none { it.url == l.url } && (l.enabled || l.url !in RETIRED) }
             lists = all
@@ -250,7 +255,7 @@ object Ads {
             App.ctx.assets.open("ads.txt").bufferedReader().use { b.read(it, FilterSet.UBLOCK) }
             for (l in on) {
                 val change = DEFAULTS.firstOrNull { it.url == l.url }?.change
-                file(l).bufferedReader().useLines { b.read(if (change == null) it else it.mapNotNull(change), if (l.url.startsWith(U) || l.url.startsWith(B)) FilterSet.UBLOCK else FilterSet.OTHERS) }
+                file(l).bufferedReader().useLines { b.read(if (change == null) it else it.mapNotNull(change), if (l.url.startsWith(U) || l.url.startsWith(B) || l.url.startsWith(M)) FilterSet.UBLOCK else FilterSet.OTHERS) }
             }
             b.finish()
         }
@@ -268,7 +273,7 @@ object Ads {
         for (l in lists) {
             val f = file(l)
             // Quick fixes answer sites which changed their ads yesterday, so they are only useful fresh.
-            val due = force || !f.exists() || now - l.updated > if ("quick-fixes" in l.url) EXPIRES / 4 else EXPIRES
+            val due = force || !f.exists() || now - l.updated > if ("quick-fixes" in l.url || l.url.startsWith(M)) EXPIRES / 4 else EXPIRES
             if (l.enabled && due) runCatching {
                 val text = App.fetch(l.url, since = if (f.exists()) f.lastModified() else 0)
                 if (text != null) {

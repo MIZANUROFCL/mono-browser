@@ -330,6 +330,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
 
     // region Loading
     fun load(address: String) {
+        if (Blocked.of(address) != null) { App.ui { a.blockedVisit(this, address) }; return }
         val target = (if (App.prefs.cleanLinks) Urls.clean(address) else address).let { secure(it) ?: it }
         val w = ensure(restore = false)
         cutShort = false
@@ -609,6 +610,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
             val u = r.url.toString()
             if (r.isForMainFrame) {
                 if (isAdPopup(u)) { App.ui { a.closeTab(this@Tab) }; return Ads.answer(FilterSet.Hit("noopframe"), FilterSet.FRAME, null) }
+                if (Blocked.of(u) != null) { App.ui { a.blockedVisit(this@Tab, u) }; return Ads.answer(FilterSet.Hit("noopframe"), FilterSet.FRAME, null) }
                 tally()
                 pageHost = Urls.host(u)
                 adsOn = Ads.activeOn(u)
@@ -622,6 +624,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
             if (!Urls.isWeb(u)) return null
             if (Extensions.isPage(u)) return if (private) Ads.answer(FilterSet.Hit(null), FilterSet.OTHER, null) else Extensions.serve(r, "https://$pageHost/")
             val h = r.requestHeaders
+            if (Blocked.of(u) != null && FilterSet.typeOf(u, h["Accept"].orEmpty(), h["Sec-Fetch-Dest"].orEmpty()) == FilterSet.FRAME) { blockedOne(u); return Ads.answer(FilterSet.Hit("noopframe"), FilterSet.FRAME, null) }
             if (adsOn) {
                 val type = FilterSet.typeOf(u, h["Accept"].orEmpty(), h["Sec-Fetch-Dest"].orEmpty())
                 Ads.check(u, pageHost, type, r.method.orEmpty())?.let { blockedOne(u); return Ads.answer(it, type, h["Origin"]) }
@@ -642,6 +645,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
             // Only an extension's own pages may lead to its pages.
             if (Extensions.isPage(u)) return Extensions.of(u) == null || Extensions.of(url) !== Extensions.of(u) && Extensions.of(u)?.manifest?.accessible(r.url.path.orEmpty().trimStart('/'), url) != true
             if (isAdPopup(u)) { v.post { a.closeTab(this@Tab); a.toast(a.s(R.string.popup_blocked)) }; return true }
+            if (Blocked.of(u) != null) { v.post { a.blockedVisit(this@Tab, u) }; return true }
             if (Urls.isWeb(u) && adsOn && App.prefs.adblock && u != letThrough && Ads.check(u, pageHost, FilterSet.DOCUMENT) != null) {
                 // The page wants to turn itself into an ad.
                 a.toast(a.s(R.string.ad_page_blocked, Urls.displayHost(u)), a.s(R.string.open_anyway)) { letThrough = u; load(u) }

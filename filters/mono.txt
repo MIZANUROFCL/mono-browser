@@ -1,0 +1,11 @@
+! Title: Mono – Fixes
+! Description: For what the other lists leave behind on sites which Mono's users visit. The app reads this file from here once a day.
+! Expires: 1 day
+! Homepage: https://github.com/MIZANUROFCL/mono-browser
+!
+! "Read this in our app" and "we have a privacy policy"
+prothomalo.com##div:matches-css(position: fixed):has-text(প্রথম আলো অ্যাপে)
+prothomalo.com##.gdpr-wrapper
+weather.com##.fixed:has-text(/^\s*Get the App/)
+! The site's own banners
+indiatoday.in##.topBanner_wrap:has(.questbanner)

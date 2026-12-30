@@ -118,6 +118,7 @@ class BrowserActivity : UiActivity() {
         MediaService.shownApp = true
         Media.back()
         vpnReturn()
+        Updates.check { if (it && Updates.news() != null && tab.atHome && overlays.isEmpty()) showTab() }
         if (!frozen) return
         frozen = false
         (tabs.firstNotNullOfOrNull { it.web } ?: WebView(this)).resumeTimers()
