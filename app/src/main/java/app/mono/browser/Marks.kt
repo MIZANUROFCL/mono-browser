@@ -70,7 +70,12 @@ clearTimeout(S.later);var waits=[600,1500,4000];(function again(){if(paint()<S.w
 
     /** The bar over selected text, with "Highlight" in it. */
     fun bar(cb: ActionMode.Callback, w: Web, a: BrowserActivity): ActionMode.Callback = object : ActionMode.Callback2() {
-        private fun offer(m: Menu) { if (m.findItem(ITEM) == null) m.add(Menu.NONE, ITEM, 50, a.s(R.string.highlight)).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM) }
+        /** Right after "Copy": further back it would be out of sight on most phones. */
+        private fun offer(m: Menu) {
+            if (m.findItem(ITEM) != null) return
+            val copy = (0 until m.size()).map(m::getItem).firstOrNull { it.itemId == android.R.id.copy || it.title?.toString() == w.context.getString(android.R.string.copy) }
+            m.add(copy?.groupId ?: Menu.NONE, ITEM, copy?.order ?: 0, a.s(R.string.highlight)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
         private fun wanted() = w.tab?.let { !it.private && Urls.isWeb(it.url) && !it.atHome && w.settings.javaScriptEnabled } == true
         override fun onCreateActionMode(m: ActionMode, menu: Menu) = cb.onCreateActionMode(m, menu).also { if (it && wanted()) offer(menu) }
         override fun onPrepareActionMode(m: ActionMode, menu: Menu): Boolean { val r = cb.onPrepareActionMode(m, menu); if (wanted() && menu.findItem(ITEM) == null) { offer(menu); return true }; return r }

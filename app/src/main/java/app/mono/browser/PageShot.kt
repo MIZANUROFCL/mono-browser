@@ -66,17 +66,27 @@ fun BrowserActivity.pageShot() {
             if (x.web !== w || !x.current || isDestroyed || w.width != width) return end(false)
             w.scrollTo(w.scrollX, y)
             // Time for what only loads or appears once it is seen.
-            w.postDelayed({
-                if (over) return@postDelayed
-                if (x.web !== w) return@postDelayed end(false)
+            var drawn = false
+            fun draw() {
+                if (over || drawn) return
+                drawn = true
+                if (x.web !== w) return end(false)
                 val at = w.scrollY
                 c.save()
                 c.translate(-w.scrollX.toFloat(), 0f)
+                // A WebView paints all it is given, white where it has nothing, and that would wipe out the screenfuls before.
+                c.clipRect(w.scrollX, at, w.scrollX + width, at + screen)
                 w.draw(c)
                 c.restore()
                 // The end of the page can come before a whole screenful.
                 if (at < y || y + screen >= height) end(true)
                 else if (y == 0) w.evaluateJavascript(ShotJs.REST) { step(screen) } else step(y + screen)
+            }
+            w.postDelayed({
+                if (over || x.web !== w) return@postDelayed draw()
+                // What was hidden or scrolled may not be painted yet on a slow phone.
+                w.postVisualStateCallback(y.toLong(), object : android.webkit.WebView.VisualStateCallback() { override fun onComplete(id: Long) = draw() })
+                w.postDelayed({ draw() }, 2500)
             }, 280)
         }
         step(0)

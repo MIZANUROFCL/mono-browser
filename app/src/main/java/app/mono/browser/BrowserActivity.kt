@@ -282,6 +282,15 @@ open class BrowserActivity : UiActivity() {
         if (tab.atHome && !tab.private && tab.web == null) { if (target != Urls.HOME) tab.load(target) } else openTab(target)
     }
 
+    private var saving = false
+
+    /** A closed tab must not come back, even if the app is ended without a word. */
+    private fun saveSoon() {
+        if (saving) return
+        saving = true
+        App.ui(500) { saving = false; if (!isDestroyed) saveSession() }
+    }
+
     private fun saveSession() {
         if (app) return
         val list = tabs.filter { !it.private }
@@ -901,6 +910,7 @@ open class BrowserActivity : UiActivity() {
             if (undo) toast(s(R.string.tab_closed), s(R.string.undo)) { reopenTab() }
         }
         refresh(tab)
+        saveSoon()
         // Not before the tab can no longer be brought back with one tap.
         if (!x.private && Forget.on) App.ui(6000) { Forget.sweep() }
     }
