@@ -28,7 +28,8 @@ It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or 
 - **On the phone's home screen:** a search bar with the QR code scanner as a widget, and sites that open like apps, without the toolbar.
 - **Backup:** bookmarks, settings and highlights in one file, by hand or by itself into a folder of your choice. Never passwords or VPN files.
 - **Reading:** reader mode, reading list, read aloud, translation, text size, dark pages.
-- **Tools:** user scripts, find in page, save as a file, PDF or one long picture, page source, QR codes (made and scanned on the phone), video speed, background play, desktop site.
+- **Tabs with a finger:** swipe the bar at the bottom sideways to change tab.
+- **Tools:** user scripts, find in page, save as a file, PDF or one long picture, page source, QR codes (made and scanned on the phone), video speed, background play, full-screen video that turns with the phone (swipe for sound and brightness), desktop site.
 
 Nearly everything has its own switch in the settings, which can be searched.
 
@@ -62,6 +63,7 @@ Needs JDK 17+ and the Android SDK (platform 35). Put `sdk.dir=/path/to/sdk` in `
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest    # unit tests for filters, addresses, scripts and bookmarks
 node tools/ads-test.cjs        # runs ads.js in Chromium (needs Playwright)
+node tools/film-test.cjs       # runs film.js in Chromium
 node tools/saver-test.cjs      # runs saver.js in Chromium
 node tools/login-test.cjs      # runs login.js on many kinds of login pages
 node tools/shield-test.cjs     # runs shield.js and media.js in Chromium

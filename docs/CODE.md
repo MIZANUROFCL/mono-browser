@@ -17,6 +17,7 @@ All sources are in `app/src/main/java/app/mono/browser`.
 | `Chromely.kt` | Reading list, closed tabs, tab menu, voice search, lock for private tabs |
 | `Safari.kt` | Features known from Safari: battery saving, privacy report, home page colours, their settings |
 | `Groups.kt` | Tab groups: cards, the strip below the page, what can be done with a group |
+| `Film.kt` | Full-screen video: turning the phone for it, and swiping for sound and brightness; `film.js` reports its shape |
 | `Media.kt` | Playing in the background, the size of the cache, and what `shield.js` needs to know |
 | `QuickSearch.kt` | The row of search engines next to the address being typed |
 | `Scanner.kt` | Reading QR codes with the camera or from a picture |

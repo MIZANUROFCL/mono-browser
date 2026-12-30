@@ -69,6 +69,8 @@ class Prefs(ctx: Context) {
     var siteSound by Bool(true)
     var volumeScroll by Bool(false)
     var swipeTabs by Bool(true)
+    var turnVideo by Bool(true) // see Film.kt
+    var swipeVideo by Bool(true)
     var pullRefresh by Bool(true)
     var scrollSpeed by Num(3) // 1 to 10
     var confirmDownload by Bool(true)

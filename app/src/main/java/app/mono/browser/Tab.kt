@@ -139,6 +139,7 @@ addEventListener('click',function(e){var t=e.composedPath()[0];note(t&&t.closest
         out.add(App.ctx.assets.open("saver.js").bufferedReader().use { it.readText() }.replace("%KEY%", adKey))
         out.add(App.ctx.assets.open("shield.js").bufferedReader().use { it.readText() }.replace("%KEY%", adKey))
         out.add(App.ctx.assets.open("media.js").bufferedReader().use { it.readText() })
+        out.add(Film.script(App.ctx))
         if (App.prefs.fillForms || App.prefs.savePasswords) out.add(App.ctx.assets.open("login.js").bufferedReader().use { it.readText() })
         if (App.prefs.doNotTrack) out.add("try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true})}catch(e){}")
         for (r in App.db.scripts()) if (r.enabled) runCatching {
@@ -602,6 +603,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
         w.addJavascriptInterface(Bridge(a, this), "MonoBridge")
         hidden = false
         Media.attach(w, this)
+        Film.attach(w, this, a)
         Forms.attach(w, this, a)
         w.webViewClient = Client()
         w.webChromeClient = Chrome()

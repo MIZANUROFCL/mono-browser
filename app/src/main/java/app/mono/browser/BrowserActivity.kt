@@ -85,6 +85,7 @@ open class BrowserActivity : UiActivity() {
     private var toolBar: View? = null
     private var toolBarBack: () -> Unit = {}
     private var video: View? = null
+    var film: FilmBox? = null ; private set
     private var videoCallback: WebChromeClient.CustomViewCallback? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var findLabel: TextView? = null
@@ -100,6 +101,8 @@ open class BrowserActivity : UiActivity() {
     // region Lifecycle
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Android remembers this for a window that is made anew, and a video that filled the screen is gone by then.
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         Extensions.load()
         App.live.add(this)
         if (app) {
@@ -412,7 +415,7 @@ open class BrowserActivity : UiActivity() {
             setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); openTab(Urls.HOME, private = tab.private); true }
         }
         menuBtn = icon(R.drawable.ic_menu, label = s(R.string.menu)) { menuSheet() }
-        navRow = line {
+        navRow = SwipeRow().apply {
             setPadding(dp(8), 0, dp(8), 0)
             for (v in listOf(backBtn, forwardBtn, homeBtn, tabsBtn, menuBtn)) {
                 if (oneRow && v === tabsBtn) addView(addressRow, lp(0, navTall, 1f))
@@ -737,6 +740,62 @@ open class BrowserActivity : UiActivity() {
         addView(button(s(R.string.try_again)) { tab.reload() })
     }
 
+    /** The page follows the finger which goes sideways over the bars. */
+    private fun slide(dx: Float) { content.animate().cancel(); content.translationX = dx * 0.25f }
+
+    /** The finger is gone after [dx]: far enough, or thrown, it was meant for the next tab. */
+    private fun settle(dx: Float, speed: Float = 0f) {
+        val thrown = abs(speed) > dp(500) && speed > 0 == dx > 0 && abs(dx) > dp(24)
+        if ((abs(dx) > dp(60) || thrown) && nextTab(if (dx < 0) 1 else -1)) return
+        content.animate().translationX(0f).setDuration(420).setInterpolator(SPRING)
+    }
+
+    /** The row of buttons. Swiped sideways it changes the tab, as the address does, which looks after itself. */
+    private inner class SwipeRow : LinearLayout(this@BrowserActivity) {
+        private var x0 = 0f
+        private var y0 = 0f
+        private var may = false
+        private var drag = false
+        private var speed: android.view.VelocityTracker? = null
+        private val slop = ViewConfiguration.get(this@BrowserActivity).scaledTouchSlop
+
+        init { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    x0 = e.rawX; y0 = e.rawY; drag = false
+                    may = prefs.swipeTabs && !(pill.isDescendantOf(this) && android.graphics.Rect().let { pill.getGlobalVisibleRect(it) && e.rawX.toInt() in it.left..it.right })
+                    speed?.recycle(); speed = if (may) android.view.VelocityTracker.obtain() else null
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> if (!drag) may = false
+            }
+            // The row moves with the finger, so its speed is measured on the screen.
+            speed?.let { s -> MotionEvent.obtain(e).run { setLocation(e.rawX, e.rawY); s.addMovement(this); recycle() } }
+            val dx = e.rawX - x0
+            if (e.actionMasked == MotionEvent.ACTION_MOVE && may && !drag) {
+                if (abs(dx) > slop && abs(dx) > abs(e.rawY - y0)) {
+                    drag = true
+                    // Neither a tap nor a long press on the button it began at.
+                    MotionEvent.obtain(e).run { action = MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(this); recycle() }
+                } else if (abs(e.rawY - y0) > slop) may = false
+            }
+            val end = e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL
+            if (drag) {
+                if (!end) { translationX = dx * 0.15f; slide(dx) } else {
+                    val fast = speed?.run { computeCurrentVelocity(1000); xVelocity } ?: 0f
+                    drag = false
+                    animate().translationX(0f).setDuration(420).setInterpolator(SPRING)
+                    settle(if (e.actionMasked == MotionEvent.ACTION_UP) dx else 0f, fast)
+                }
+            } else super.dispatchTouchEvent(e)
+            if (end) { speed?.recycle(); speed = null; may = false }
+            return true
+        }
+
+        private fun View.isDescendantOf(p: View): Boolean = generateSequence(parent) { it.parent }.any { it === p }
+    }
+
     /** Tap to edit, swipe sideways to change tab, swipe up for the tab overview, hold for address actions. */
     private inner class PillTouch : View.OnTouchListener {
         private var x0 = 0f
@@ -760,7 +819,7 @@ open class BrowserActivity : UiActivity() {
                         v.isPressed = false
                         v.removeCallbacks(hold)
                     }
-                    if (mode == 1) { v.translationX = dx * if (oneRow) 0.15f else 0.6f; content.translationX = dx * 0.25f }
+                    if (mode == 1) { v.translationX = dx * if (oneRow) 0.15f else 0.6f; slide(dx) }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(hold)
@@ -768,10 +827,9 @@ open class BrowserActivity : UiActivity() {
                     val dx = e.rawX - x0
                     val up = e.actionMasked == MotionEvent.ACTION_UP
                     if (up && mode == 0) v.performClick().also { editAddress() }
-                    val moved = up && mode == 1 && abs(dx) > dp(60) && nextTab(if (dx < 0) 1 else -1)
+                    if (mode == 1) settle(if (up) dx else 0f)
                     if (up && mode == 2 && abs(e.rawY - y0) > dp(30)) tabsPage()
                     v.animate().translationX(0f).setDuration(420).setInterpolator(SPRING)
-                    if (!moved) content.animate().translationX(0f).setDuration(420).setInterpolator(SPRING)
                 }
             }
             return true
@@ -1245,7 +1303,11 @@ open class BrowserActivity : UiActivity() {
         video = v
         videoCallback = cb
         v.setBackgroundColor(Color.BLACK)
-        root.addView(v, flp(MATCH, MATCH))
+        val box = FilmBox(this, v) { hideVideo() }
+        film = box
+        root.addView(box, flp(MATCH, MATCH))
+        box.alpha = 0f
+        box.animate().alpha(1f).setDuration(160)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         systemBars(true)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
@@ -1257,7 +1319,8 @@ open class BrowserActivity : UiActivity() {
         val v = video ?: return
         video = null
         if (Build.VERSION.SDK_INT >= 31 && canFloat) runCatching { setPictureInPictureParams(floatParams(false)) }
-        root.removeView(v)
+        film?.let { it.end(); root.removeView(it) }
+        film = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         systemBars(prefs.fullscreen)

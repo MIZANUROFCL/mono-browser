@@ -228,8 +228,8 @@
     <string name="stop">Stop</string>
     <string name="suggestions">Search suggestions</string>
     <string name="suggestions_sub">Sends what you type to Google, or to DuckDuckGo if you use it</string>
-    <string name="swipe_tabs">Swipe the address bar</string>
-    <string name="swipe_tabs_sub">Sideways to switch tabs, up to see them all</string>
+    <string name="swipe_tabs">Swipe the bar at the bottom</string>
+    <string name="swipe_tabs_sub">Sideways to switch tabs. The address also goes up, to see them all</string>
     <string name="tab_closed">Tab closed</string>
     <string name="tabs">Tabs</string>
     <string name="tap_element">Tap what you want to hide</string>
@@ -705,4 +705,8 @@
     <string name="forget_ask_text">When you close the last tab of a site, Mono can delete its cookies and data. You will then have to sign in there again. This applies to all tabs. You can change it, or keep single sites, in Settings, Privacy.</string>
     <string name="forget_ask_keep">Keep data</string>
     <string name="forget_ask_clear">Clear data</string>
+    <string name="turn_video">Turn videos sideways</string>
+    <string name="turn_video_sub">Wide videos fill the whole screen, also when you turn the phone while one plays</string>
+    <string name="swipe_video">Swipe on a full-screen video</string>
+    <string name="swipe_video_sub">Up and down: sound on the right, brightness on the left</string>
 </resources>
