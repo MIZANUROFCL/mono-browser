@@ -32,9 +32,14 @@ D.addEventListener('fullscreenchange', function () {
 /** What is watched: large enough, in sight, playing, and not a silent picture that moves. */
 function watched() {
   return largest(all(D, []).filter(function (v) {
-    if (v.paused || v.ended || !v.videoWidth || !v.controls && (v.muted || !v.volume)) return false;
+    if (v.paused || v.ended || !v.videoWidth) return false;
+    // Sites start films without sound too, but the pictures that decorate a page are short or go round, and
+    // what a camera shows is no film.
+    if (!v.controls && (v.muted || !v.volume) && (v.loop || v.srcObject || !(v.duration >= 20))) return false;
     var r = v.getBoundingClientRect(), w = Math.min(r.right, innerWidth) - Math.max(r.left, 0), h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
-    return r.width >= 200 && r.height >= 110 && w > 0 && h > 0 && w * h > r.width * r.height / 2;
+    return r.width >= 200 && r.height >= 110 && w > 0 && h > 0 &&
+      // Turned, a film can be taller than the window, so filling much of that is enough.
+      (w * h > r.width * r.height / 2 || w * h > innerWidth * innerHeight * 0.4);
   }));
 }
 /** The page's own player around [v], as its buttons would be missing otherwise. */
@@ -51,11 +56,26 @@ function player(v) {
   return best;
 }
 var O = W.screen && screen.orientation;
-// Only while the phone turns may a page fill the screen without a tap.
+var wish, late;
+function fill(v, failed) { try { player(v).requestFullscreen().catch(failed); } catch (e) { failed(); } }
+// Only at the moment the phone turns may a page fill the screen without a tap, and a slow phone misses it. The app then
+// presses a key, which counts as one; the page is not to see it.
+['keydown', 'keyup'].forEach(function (n) {
+  W.addEventListener(n, function (e) {
+    if (!wish || !e.isTrusted || e.key !== 'F9') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (n === 'keyup') { wish = null; return; }
+    if (!D.fullscreenElement && !wish.paused) fill(wish, function () {});
+  }, true);
+});
 if (TURN && O) O.addEventListener('change', function () {
   if (!/^landscape/.test(O.type) || D.fullscreenElement) return;
   var v = watched();
   if (!v || v.videoWidth <= v.videoHeight) return;
-  try { player(v).requestFullscreen().catch(function () {}); } catch (e) {}
+  fill(v, function () {
+    if (!/^landscape/.test(O.type) || D.fullscreenElement) return;
+    wish = v; clearTimeout(late); late = setTimeout(function () { wish = null; }, 2000);
+    say('again');
+  });
 });
 })();

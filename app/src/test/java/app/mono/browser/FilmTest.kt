@@ -73,6 +73,26 @@ class FilmTest {
         swipe(R.string.menu, 0f); assertEquals("a tap is still a tap", 1, a.overlays.size)
     }
 
+    @Test fun nothingLiesOverTheVideo() {
+        a.tab.load("https://one.example/"); settle()
+        BrowserActivity::class.java.getDeclaredMethod("hideBars").apply { isAccessible = true }.invoke(a); settle()
+        fun tag() = (0 until a.root.childCount).map { a.root.getChildAt(it) }.firstOrNull { it.contentDescription == a.s(R.string.show_toolbar) }
+        assertNotNull(tag())
+        play("1920x1080"); settle(500)
+        assertNull(tag())
+        assertTrue((0 until a.root.childCount).map { a.root.getChildAt(it) }.all { it === a.film || it.z < a.film!!.z })
+        a.onBackPressed(); settle(500); assertNull(a.film); assertNotNull("back as it was", tag())
+        a.tab.goHome(); settle(500); assertNull("the home page has its bars", tag())
+    }
+
+    @Test fun aTurnThatCameTooLateIsTriedAgain() {
+        val keys = ArrayList<Int>()
+        val w = object : android.webkit.WebView(a) { override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean { keys.add(e.keyCode); return true } }
+        Film.again(w, a); assertEquals(2, keys.size)
+        play("1920x1080"); Film.again(w, a); assertEquals("it fills the screen already", 2, keys.size)
+        a.hideVideo(); a.prefs.turnVideo = false; Film.again(w, a); assertEquals(2, keys.size)
+    }
+
     @Test fun theShapeIsRead() {
         assertEquals(1.777f, Film.shape("1920x1080")!!, 0.01f)
         for (m in listOf("none", "", "0x9", "9", "-4x3", "axb", "1x2x3")) assertNull(m, Film.shape(m))

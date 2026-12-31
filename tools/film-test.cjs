@@ -26,6 +26,11 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
   await p.evaluate(() => document.exitFullscreen().catch(() => {}));
   p = await open(film(640, 360, '')); check('the player around it does, if the buttons are the page\'s', await p.turn(true) === 'pl');
   p = await open(film(640, 360, 'muted')); check('a silent picture that moves does not', await p.turn(true) === '');
+  await p.evaluate(() => { Object.defineProperty(v, 'duration', { value: 300 }); Object.defineProperty(v, 'srcObject', { value: null }); }); await p.turn(false); check('a film without sound does', await p.turn(true) === 'pl');
+  p = await open(film(640, 360, '')); await p.evaluate(() => { window.keys = 0; addEventListener('keydown', () => keys++); Element.prototype.requestFullscreen = function () { full.push(this.id); return Promise.reject(1); }; });
+  await p.keyboard.press('F9'); check('its key means nothing before', await p.evaluate(() => keys) === 1);
+  await p.turn(true); check('a refusal is told', p.said.join() === 'again');
+  await p.keyboard.press('F9'); check('and tried again with the key, unseen by the page', await p.evaluate(() => full.join() + keys) === 'pl1');
   p = await open(film(360, 640, 'controls')); check('nor an upright one', await p.turn(true) === '');
   p = await open(film(640, 360, 'controls')); await p.evaluate(() => v.pause()); check('nor one that is paused', await p.turn(true) === '');
   p = await open(film(640, 360, 'controls'), false); check('nor any when it is off', await p.turn(true) === '');

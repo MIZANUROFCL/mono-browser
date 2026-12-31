@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.View
@@ -30,7 +31,15 @@ object Film {
     @SuppressLint("RequiresFeature")
     fun attach(web: WebView, x: Tab, a: BrowserActivity) {
         if (supports(WebViewFeature.WEB_MESSAGE_LISTENER) && supports(WebViewFeature.DOCUMENT_START_SCRIPT))
-            runCatching { WebViewCompat.addWebMessageListener(web, "MonoFilm", setOf("*")) { _, m, _, _, _ -> if (x.web === web && x.current) a.film?.heard(m.data.orEmpty()) } }
+            runCatching { WebViewCompat.addWebMessageListener(web, "MonoFilm", setOf("*")) { _, m, _, _, _ -> if (x.web === web && x.current) { if (m.data == "again") again(web, a) else a.film?.heard(m.data.orEmpty()) } } }
+    }
+
+    /** A video could not fill the screen though the phone was turned for it: a key counts as the tap the page needs. */
+    fun again(web: WebView, a: BrowserActivity) {
+        val land = a.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (!a.prefs.turnVideo || !land || a.film != null || a.overlays.isNotEmpty() || a.keyboardOpen) return
+        if (!web.hasFocus()) web.requestFocus()
+        for (k in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) web.dispatchKeyEvent(KeyEvent(k, KeyEvent.KEYCODE_F9))
     }
 
     fun script(c: Context) = c.assets.open("film.js").bufferedReader().use { it.readText() }

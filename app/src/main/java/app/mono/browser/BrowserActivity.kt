@@ -651,6 +651,8 @@ open class BrowserActivity : UiActivity() {
             }
         }
         refresh(tab)
+        // There is nothing to scroll there, which would bring them back.
+        if (tab.atHome) showBars()
     }
 
     private var progressAnim: ObjectAnimator? = null
@@ -1305,6 +1307,10 @@ open class BrowserActivity : UiActivity() {
         v.setBackgroundColor(Color.BLACK)
         val box = FilmBox(this, v) { hideVideo() }
         film = box
+        // Above whatever floats over the page, such as the name tag of the hidden bars.
+        box.outlineProvider = null
+        box.elevation = dp(24).toFloat()
+        hideMini()
         root.addView(box, flp(MATCH, MATCH))
         box.alpha = 0f
         box.animate().alpha(1f).setDuration(160)
@@ -1326,6 +1332,7 @@ open class BrowserActivity : UiActivity() {
         systemBars(prefs.fullscreen)
         videoCallback?.onCustomViewHidden()
         videoCallback = null
+        if (barsHidden) showMini()
     }
 
     fun findInPage() {
