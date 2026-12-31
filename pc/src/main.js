@@ -400,6 +400,8 @@ const fromArgs = argv => argv.slice(1).filter(a => !a.startsWith('-')).map(a => 
 
 if (process.env.MONO_TEST) app.setPath('userData', process.env.MONO_TEST);
 else app.setPath('userData', path.join(app.getPath('appData'), 'Mono Browser'));
+// Otherwise Windows looks for a proxy in the local network at the start, beside the VPN. Sessions for pages get their way in proxy().
+app.commandLine.appendSwitch('no-proxy-server');
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.setAppUserModelId('app.mono.browser');
