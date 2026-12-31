@@ -249,7 +249,7 @@ func TestServeForPC(t *testing.T) {
 	}
 	b64 := func(h string) string { b, _ := hex.DecodeString(h); return base64.StdEncoding.EncodeToString(b) }
 	os.WriteFile(to, []byte(fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\nDNS = 10.9.0.1\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = %s\n", b64(m["private_key"]), b64(m["public_key"]), m["endpoint"])), 0o600)
-	time.Sleep(90 * time.Second)
+	time.Sleep(180 * time.Second)
 }
 
 func TestStopCutsEverything(t *testing.T) {

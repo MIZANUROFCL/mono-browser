@@ -1,10 +1,10 @@
 const { serve, start, ok, end, until, sleep, shot, fs, path, os } = require('./kit.cjs'), { spawn } = require('child_process');
 (async () => {
   const conf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mono-vpn-')), 'test.conf');
-  const go = spawn('go', ['test', '-count=1', '-run', 'TestServeForPC', '.'], { cwd: path.join(__dirname, '../../vpn'), env: { ...process.env, MONO_SERVE: conf }, detached: process.platform !== 'win32', stdio: 'ignore' });
+  const go = spawn('go', ['test', '-tags', 'pc', '-count=1', '-run', 'TestServeForPC', '.'], { cwd: path.join(__dirname, '../../vpn'), env: { ...process.env, MONO_SERVE: conf }, detached: process.platform !== 'win32', stdio: 'ignore' });
   process.on('exit', () => { try { if (process.platform === 'win32') require('child_process').execFileSync('taskkill', ['/pid', String(go.pid), '/T', '/F'], { stdio: 'ignore' }); else process.kill(-go.pid); } catch {} });
   const s = await serve({ '/': '<title>Outside</title>outside' }); let c, a = await start(s.port);
-  ok(await until(() => fs.existsSync(conf) && fs.readFileSync(conf, 'utf8').includes('Endpoint'), 60000), 'server for the test');
+  ok(await until(() => fs.existsSync(conf) && fs.readFileSync(conf, 'utf8').includes('Endpoint'), 150000), 'server for the test');
   const text = fs.readFileSync(conf, 'utf8');
   ok(await a.call('vpn', 'text', 'nonsense') === false, 'nonsense refused'); ok(await a.call('vpn', 'text', text) === true, 'configuration added'); ok(!fs.readFileSync(a.dir + '/mono/vpn/WireGuard.wg').includes(/PrivateKey = (.*)/.exec(text)[1]), 'sealed on disk');
   await a.go('http://site.test/'); ok(await a.js('document.body.innerText') === 'outside', 'without the VPN straight out');
