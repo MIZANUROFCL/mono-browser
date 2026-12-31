@@ -24,6 +24,8 @@ type tunnel struct {
 	mu   sync.Mutex
 	open map[net.Conn]struct{} // nil once stopped
 	dns  map[string]*answer
+	// token is what a program has to say to be let in; without one only this process is.
+	token string
 }
 
 type answer struct {
@@ -49,6 +51,10 @@ func addrs(list string) (out []netip.Addr, err error) {
 
 // start brings a tunnel up. conf is in WireGuard's own format for programs, addresses and dns are lists with commas.
 func start(conf, addresses, dns string, mtu int) (*tunnel, error) {
+	return startFor("", conf, addresses, dns, mtu)
+}
+
+func startFor(token, conf, addresses, dns string, mtu int) (*tunnel, error) {
 	own, err := addrs(addresses)
 	if err != nil {
 		return nil, err
@@ -62,7 +68,7 @@ func start(conf, addresses, dns string, mtu int) (*tunnel, error) {
 		return nil, err
 	}
 	// Silent, so that no address or key can get into the phone's log.
-	t := &tunnel{dev: device.NewDevice(dev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, "")), net: stack, open: map[net.Conn]struct{}{}, dns: map[string]*answer{}}
+	t := &tunnel{dev: device.NewDevice(dev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, "")), net: stack, open: map[net.Conn]struct{}{}, dns: map[string]*answer{}, token: token}
 	if err = t.dev.IpcSet(conf); err == nil {
 		err = t.dev.Up()
 	}

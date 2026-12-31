@@ -1,0 +1,52 @@
+# Tests the Windows version on Windows and builds its files. They are kept with the run; nothing is released from here.
+name: Windows
+on:
+  push:
+    paths: ['pc/**', 'vpn/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: pc
+        shell: bash
+    env:
+      SHOTS: ${{ github.workspace }}/shots
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: vpn/go.mod, cache-dependency-path: vpn/go.sum }
+      - run: npm ci && npm install --no-save playwright@1.63.0
+      - run: node prep.js --lists windows/amd64
+      - run: npx electron-builder --win nsis portable --x64 --publish never
+      - run: node test/unit.cjs
+      - run: node test/browse-test.cjs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+      - run: node test/privacy-test.cjs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+      - run: node test/vpn-test.cjs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+      - run: ./test/installed.ps1 (Resolve-Path dist/mono-browser-setup-*.exe).Path $env:SHOTS
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 5
+      - run: sha256sum dist/*.exe
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: shots, path: shots }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: mono-windows, path: pc/dist/*.exe }

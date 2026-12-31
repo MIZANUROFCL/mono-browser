@@ -1,5 +1,7 @@
 # How the code works
 
+This is about the Android app; for Windows see [pc/README.md](../pc/README.md).
+
 All sources are in `app/src/main/java/app/mono/browser`.
 
 | File | Contents |

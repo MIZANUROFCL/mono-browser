@@ -2,14 +2,14 @@ package main
 
 import (
 	"bufio"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -26,7 +26,7 @@ func (t *tunnel) serve() {
 		go func() {
 			if t.keep(c) {
 				defer t.drop(c)
-				if ours(c) {
+				if t.token != "" || ours(c) {
 					t.handle(c)
 				}
 			}
@@ -34,51 +34,13 @@ func (t *tunnel) serve() {
 	}
 }
 
-// ours tells whether the other end of a connection is in this process too. Every app on the phone can reach the
-// proxy's port, but none can open a socket here. WebView does its networking inside the app, so it passes.
-func ours(c net.Conn) bool {
-	want := c.RemoteAddr().(*net.TCPAddr)
-	d, err := os.Open("/proc/self/fd")
-	if err != nil {
-		return false
-	}
-	names, _ := d.Readdirnames(-1)
-	d.Close()
-	for _, n := range names {
-		fd, err := strconv.Atoi(n)
-		if err != nil {
-			continue
-		}
-		a, err := syscall.Getsockname(fd)
-		if err != nil {
-			continue
-		}
-		var ip net.IP
-		port := 0
-		switch a := a.(type) {
-		case *syscall.SockaddrInet4:
-			ip, port = a.Addr[:], a.Port
-		case *syscall.SockaddrInet6:
-			ip, port = a.Addr[:], a.Port
-		}
-		if port != want.Port || !ip.Equal(want.IP) {
-			continue
-		}
-		// Another program could hold the same port towards somewhere else.
-		p, err := syscall.Getpeername(fd)
-		if err != nil {
-			continue
-		}
-		to := c.LocalAddr().(*net.TCPAddr).Port
-		switch p := p.(type) {
-		case *syscall.SockaddrInet4:
-			if p.Port == to {
-				return true
-			}
-		case *syscall.SockaddrInet6:
-			if p.Port == to {
-				return true
-			}
+// allowed looks for the word which only the browser knows. On a computer any program can reach the proxy's port.
+func (t *tunnel) allowed(lines []string) bool {
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("mono:"+t.token))
+	for _, l := range lines {
+		name, v, _ := strings.Cut(l, ":")
+		if strings.EqualFold(name, "proxy-authorization") && subtle.ConstantTimeCompare([]byte(strings.TrimSpace(v)), []byte(want)) == 1 {
+			return true
 		}
 	}
 	return false
@@ -128,6 +90,10 @@ func (t *tunnel) handle(c net.Conn) {
 	c.SetReadDeadline(time.Time{})
 	first := strings.Split(lines[0], " ")
 	if len(first) != 3 {
+		return
+	}
+	if t.token != "" && !t.allowed(lines[1:]) {
+		io.WriteString(c, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"mono\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}
 	connect := first[0] == "CONNECT"

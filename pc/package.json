@@ -1,0 +1,109 @@
+{
+  "name": "mono-browser",
+  "productName": "Mono",
+  "version": "1.9.0",
+  "description": "A light, monochrome web browser with ad blocking and a VPN that stays inside the browser",
+  "license": "GPL-3.0-only",
+  "repository": "github:MIZANUROFCL/mono-browser",
+  "private": true,
+  "author": "MIZANUROFCL",
+  "homepage": "https://github.com/MIZANUROFCL/mono-browser",
+  "main": "src/main.js",
+  "devDependencies": {
+    "@ghostery/adblocker-content": "2.20.7",
+    "@ghostery/adblocker-extended-selectors": "2.20.7",
+    "@mozilla/readability": "0.6.0",
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "qrcode-generator": "2.0.4"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.7",
+    "tldts-experimental": "7.4.10"
+  },
+  "scripts": {
+    "prep": "node prep.js --lists linux/amd64 windows/amd64",
+    "start": "electron .",
+    "test": "node test/unit.cjs && node test/browse-test.cjs && node test/privacy-test.cjs && node test/vpn-test.cjs",
+    "dist": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "app.mono.browser",
+    "productName": "Mono",
+    "copyright": "GPL-3.0",
+    "artifactName": "mono-browser-${version}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**",
+      "shared/*.js",
+      "build/icon.png",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/node_modules/**/{README,README.md,readme.md,CHANGELOG.md}",
+      "!node_modules/@ghostery/*/dist/commonjs/**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "shared/vpn/monovpn.exe",
+        "to": "vpn/monovpn.exe"
+      },
+      {
+        "from": "shared/lists",
+        "to": "lists"
+      },
+      {
+        "from": "../licenses",
+        "to": "licenses"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE.txt"
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "compression": "normal",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "enableCookieEncryption": true
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "protocols": [
+      {
+        "name": "Mono",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "mono-browser-setup-${version}.${ext}",
+      "shortcutName": "Mono",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
+      "differentialPackage": false
+    },
+    "portable": {
+      "artifactName": "mono-browser-portable-${version}.${ext}"
+    }
+  }
+}

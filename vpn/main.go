@@ -1,3 +1,5 @@
+//go:build !pc
+
 package main
 
 /*

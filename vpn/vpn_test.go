@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"sync/atomic"
@@ -213,6 +215,41 @@ func TestOtherProgramsAreTurnedAway(t *testing.T) {
 	if _, ok := err.(*exec.ExitError); !ok {
 		t.Error("curl did not run", err)
 	}
+}
+
+func TestAWordLetsProgramsIn(t *testing.T) {
+	f := server(t)
+	v, err := startFor("word", f.conf, "10.9.0.2", "10.9.0.1", 1280)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.stop()
+	for word, ok := range map[string]bool{"mono:word@": true, "mono:wrong@": false, "": false} {
+		out, err := exec.Command("curl", "-sS", "-m", "10", "--noproxy", "", "-x", fmt.Sprintf("http://%s127.0.0.1:%d", word, v.port()), "http://site.test/").CombinedOutput()
+		if _, bad := err.(*exec.ExitError); err != nil && !bad {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), "from=10.9.0.2") != ok {
+			t.Errorf("%q: %s", word, out)
+		}
+	}
+}
+
+// TestServeForPC is no test but the server for those in pc/: it writes a client's .conf file to $MONO_SERVE and waits.
+func TestServeForPC(t *testing.T) {
+	to := os.Getenv("MONO_SERVE")
+	if to == "" {
+		t.Skip()
+	}
+	f := server(t)
+	m := map[string]string{}
+	for _, l := range strings.Split(f.conf, "\n") {
+		k, v, _ := strings.Cut(l, "=")
+		m[k] = v
+	}
+	b64 := func(h string) string { b, _ := hex.DecodeString(h); return base64.StdEncoding.EncodeToString(b) }
+	os.WriteFile(to, []byte(fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\nDNS = 10.9.0.1\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = %s\n", b64(m["private_key"]), b64(m["public_key"]), m["endpoint"])), 0o600)
+	time.Sleep(90 * time.Second)
 }
 
 func TestStopCutsEverything(t *testing.T) {

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+shared/
+
+# Icons and the installer script, not a build result
+!build/

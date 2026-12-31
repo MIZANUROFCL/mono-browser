@@ -2,10 +2,10 @@
 
 *On your phone it is simply called **Mono**.*
 
-A light, monochrome web browser for Android with ad blocking, Chrome extensions and a VPN that stays inside the browser.
-It uses the phone's own WebView, so the whole app is about 5 MB. Android 7.0 or newer.
+A light, monochrome web browser with ad blocking and a VPN that stays inside the browser, for Android and for Windows.
+On Android it uses the phone's own WebView, so the whole app is about 5 MB, and runs Chrome extensions. Android 7.0 or newer. For computers see [Mono for Windows](#mono-for-windows).
 
-[**Download the latest APK**](https://github.com/MIZANUROFCL/mono-browser/releases/latest) · [বাংলায় পড়ুন](README.bn.md) · [How the code works](docs/CODE.md)
+[**Download the latest version**](https://github.com/MIZANUROFCL/mono-browser/releases/latest) · [বাংলায় পড়ুন](README.bn.md) · [How the code works](docs/CODE.md)
 
 | | | |
 | --- | --- | --- |
@@ -47,6 +47,18 @@ Every release is signed with the same key, whose certificate has this SHA-256 di
 ```
 
 Check it with `apksigner verify --print-certs mono-browser-<version>.apk`.
+
+## Mono for Windows
+
+For Windows 10 and 11, 64-bit. The same look and the same ideas, made anew for mouse and keyboard; it brings its own Chromium, so it is much larger than the app for the phone.
+
+- `mono-browser-setup-<version>.exe` installs it for your user, without administrator rights. `mono-browser-portable-<version>.exe` runs without installing.
+- The files are not signed with a paid certificate, so Windows may say **Windows protected your PC**. Compare the SHA-256 on the release page, then choose **More info**, **Run anyway**.
+- It has tabs with sleep, pinning and private tabs, several windows, the ad blocker with an element picker, fingerprint protection, HTTPS first, secure DNS, permissions per site, saved passwords, the WireGuard VPN for the browser alone, downloads with pause, reader, translation, find, full-page pictures, PDF, QR codes for sending a page to the phone, backup and updates.
+- Not there yet: Chrome extensions, tab groups, user scripts and highlights. Video services which need Widevine, such as Netflix, do not play.
+- Bookmarks come over from the phone with a backup file: Settings, Backup, Restore.
+
+How to build it is in [pc/README.md](pc/README.md).
 
 ## Privacy
 
@@ -97,5 +109,9 @@ Parts by others:
 | [gVisor](https://gvisor.dev), [btree](https://github.com/google/btree), [WireGuard for Android](https://git.zx2c4.com/wireguard-android), [ZXing](https://github.com/zxing/zxing), AndroidX, Kotlin | [Apache 2.0](licenses/apache-2.0.txt) |
 | [Go](https://go.dev) and its `x` packages | [BSD](licenses/go.txt) |
 | [Lucide](https://lucide.dev) icons | [ISC](licenses/lucide.txt) |
+| Windows only: [Electron](https://www.electronjs.org) with Chromium | MIT and others, in the installed `LICENSE.electron.txt` and `LICENSES.chromium.html` |
+| Windows only: [Ghostery's ad blocker engine](https://github.com/ghostery/adblocker) and [tldts](https://github.com/remusao/tldts) | [MPL 2.0](licenses/mpl-2.0.txt), [MIT](licenses/tldts.txt) |
+| Windows only: [Readability](https://github.com/mozilla/readability), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | [Apache 2.0](licenses/apache-2.0.txt), [MIT](licenses/qrcode-generator.txt) |
+| Windows only: the filter lists it comes with, from EasyList, uBlock Origin, Peter Lowe, IndianList and URLhaus | those of the lists, named at the top of each file |
 
 Mono is not connected to Google, Apple, Brave, Proton or WireGuard. WireGuard is a registered trademark of Jason A. Donenfeld.

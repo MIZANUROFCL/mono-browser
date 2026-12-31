@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src data: file:">
+<title>Mono</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<header id="head">
+  <div id="strip"><div id="tabs" role="tablist"></div><button id="new" class="ib" title="New tab (Ctrl+T)"></button><div id="drag"></div></div>
+  <div id="bar">
+    <button id="back" class="ib" title="Back (Alt+Left)"></button><button id="forward" class="ib" title="Forward (Alt+Right)"></button><button id="reload" class="ib" title="Reload (Ctrl+R)"></button><button id="home" class="ib" title="Home (Alt+Home)"></button>
+    <div id="pill"><button id="lock" class="ib s"></button><div id="where"></div><input id="addr" spellcheck="false" autocomplete="off" aria-label="Address and search"><button id="zoomed" title="Reset zoom"></button><button id="shield" class="ib s"></button><button id="star" class="ib s" title="Bookmark (Ctrl+D)"></button></div>
+    <button id="vpnb" class="ib" title="VPN"></button><button id="dl" class="ib" title="Downloads (Ctrl+J)"></button><button id="more" class="ib" title="Menu"></button>
+    <div id="load"></div>
+  </div>
+  <div id="notes"></div>
+</header>
+<main id="content"></main>
+<div id="over"></div>
+<script src="icons.js"></script><script src="../../shared/qr.js"></script><script src="settings.js"></script><script src="ui.js"></script>
+</body>
+</html>
