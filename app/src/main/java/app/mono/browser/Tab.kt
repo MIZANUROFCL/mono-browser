@@ -763,6 +763,7 @@ class Tab(private val a: BrowserActivity, val private: Boolean, var url: String 
         override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
             // The page crashed or was killed for memory: drop the dead view instead of crashing the app.
             val dead = web ?: return true
+            if (current) a.hideVideo()
             Extensions.left(dead)
             web = null
             (dead.parent as? ViewGroup)?.removeView(dead)

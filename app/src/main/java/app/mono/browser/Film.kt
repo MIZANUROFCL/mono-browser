@@ -125,6 +125,9 @@ class FilmBox(private val a: BrowserActivity, val film: View, private val leave:
     private var sound = false
     private var drag = false
 
+    /** The page's view would end the video by itself, even with a question lying over it. */
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean = e.keyCode != KeyEvent.KEYCODE_BACK && super.dispatchKeyEvent(e)
+
     // Not onInterceptTouchEvent, which a WebView can switch off.
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {

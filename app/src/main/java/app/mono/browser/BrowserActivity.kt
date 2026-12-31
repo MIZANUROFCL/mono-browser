@@ -260,9 +260,11 @@ open class BrowserActivity : UiActivity() {
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
-        if (prefs.theme == "system" && c.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES != t.dark) rebuild()
-        else if (tab.atHome) showTab()
+        if (!followSystem() && tab.atHome) showTab()
     }
+
+    /** Turns dark or light with the phone, though not in the middle of a video. */
+    private fun followSystem(): Boolean = (video == null && prefs.theme == "system" && systemDark != t.dark).also { if (it) rebuild() }
 
     private fun handleIntent(i: Intent) {
         val target = when (i.action) {
@@ -344,6 +346,7 @@ open class BrowserActivity : UiActivity() {
     // region Chrome
     /** Builds everything around the page again, for instance after the colours changed. Pages stay loaded. */
     fun rebuild() {
+        hideVideo()
         val pages = overlays.mapNotNull { it.reopen }
         overlays.toList().forEach { it.close(false) }
         closeToolBar()
@@ -493,7 +496,7 @@ open class BrowserActivity : UiActivity() {
 
     /** The little name tag which stands in for the bars while they are away. */
     private fun showMini() {
-        if (app || !prefs.safari(prefs.miniBar) || mini != null || tab.atHome) return
+        if (app || !prefs.safari(prefs.miniBar) || mini != null || tab.atHome || video != null) return
         mini = text(Urls.displayHost(tab.url), 12.5f, coat.text, true, 1).apply {
             gravity = Gravity.CENTER
             maxWidth = dp(220)
@@ -919,6 +922,7 @@ open class BrowserActivity : UiActivity() {
 
     fun select(x: Tab, side: Int = 0) {
         if (x === tab) return arrive(0)
+        hideVideo()
         closeToolBar()
         tab.capture()
         if (!tab.stays) tab.web?.onPause()
@@ -997,7 +1001,8 @@ open class BrowserActivity : UiActivity() {
     override fun onBackPressed() {
         val top = overlays.lastOrNull()
         when {
-            video != null -> hideVideo()
+            // A question of the page can lie over its video.
+            video != null && overlays.size <= under -> hideVideo()
             top != null -> if (!top.onBack()) top.close()
             toolBar != null -> closeToolBar()
             tab.back() -> Unit
@@ -1307,10 +1312,9 @@ open class BrowserActivity : UiActivity() {
         v.setBackgroundColor(Color.BLACK)
         val box = FilmBox(this, v) { hideVideo() }
         film = box
-        // Above whatever floats over the page, such as the name tag of the hidden bars.
-        box.outlineProvider = null
-        box.elevation = dp(24).toFloat()
+        // It floats above the page, and would above the video, where a finger might touch it.
         hideMini()
+        under = overlays.size
         root.addView(box, flp(MATCH, MATCH))
         box.alpha = 0f
         box.animate().alpha(1f).setDuration(160)
@@ -1321,6 +1325,9 @@ open class BrowserActivity : UiActivity() {
         if (Build.VERSION.SDK_INT >= 31 && canFloat) v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (video === v && !isInPictureInPictureMode) runCatching { setPictureInPictureParams(floatParams(true)) } }
     }
 
+    /** How many overlays were there before the video. */
+    private var under = 0
+
     fun hideVideo() {
         val v = video ?: return
         video = null
@@ -1330,9 +1337,11 @@ open class BrowserActivity : UiActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         systemBars(prefs.fullscreen)
-        videoCallback?.onCustomViewHidden()
+        // The page may have crashed meanwhile.
+        runCatching { videoCallback?.onCustomViewHidden() }
         videoCallback = null
         if (barsHidden) showMini()
+        App.ui { if (!isDestroyed) followSystem() }
     }
 
     fun findInPage() {

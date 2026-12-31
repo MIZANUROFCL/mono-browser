@@ -80,9 +80,31 @@ class FilmTest {
         assertNotNull(tag())
         play("1920x1080"); settle(500)
         assertNull(tag())
-        assertTrue((0 until a.root.childCount).map { a.root.getChildAt(it) }.all { it === a.film || it.z < a.film!!.z })
+        fun over() = a.root.indexOfChild(a.film).let { n -> (0 until a.root.childCount).map { a.root.getChildAt(it) }.filter { it.isShown && it !== a.film && (it.z > a.film!!.z || it.z == a.film!!.z && a.root.indexOfChild(it) > n) } }
+        assertTrue(over().isEmpty())
+        assertTrue(!a.film!!.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)))
+        // What the page asks has to be seen, and Back is for that first.
+        a.Sheet("May I?") {}; settle(500); assertTrue(over().isNotEmpty())
+        a.onBackPressed(); settle(500); assertTrue(a.overlays.isEmpty()); assertNotNull(a.film)
         a.onBackPressed(); settle(500); assertNull(a.film); assertNotNull("back as it was", tag())
         a.tab.goHome(); settle(500); assertNull("the home page has its bars", tag())
+    }
+
+    @Test fun theVideoEndsWithItsPage() {
+        a.tab.load("https://one.example/"); settle()
+        play("1920x1080"); a.openTab("https://two.example/"); settle(); assertNull("another page came in front", a.film); assertEquals(1, gone)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, a.requestedOrientation)
+        play("1920x1080"); a.rebuild(); settle(); assertNull(a.film); assertEquals(2, gone)
+    }
+
+    @Test fun nightFallsDuringAVideo() {
+        a.tab.load("https://one.example/"); settle()
+        assertTrue(!a.t.dark)
+        val f = play("1920x1080")
+        org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+        a.onConfigurationChanged(a.resources.configuration); settle()
+        assertTrue("it goes on", a.film === f && f.isAttachedToWindow)
+        a.hideVideo(); settle(); assertTrue("and then the app turns dark", a.t.dark)
     }
 
     @Test fun aTurnThatCameTooLateIsTriedAgain() {
