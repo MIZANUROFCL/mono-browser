@@ -1,7 +1,7 @@
 {
   "name": "mono-browser",
   "productName": "Mono",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "description": "A light, monochrome web browser with ad blocking and a VPN that stays inside the browser",
   "license": "GPL-3.0-only",
   "repository": "github:MIZANUROFCL/mono-browser",
@@ -13,7 +13,7 @@
     "@ghostery/adblocker-content": "2.20.7",
     "@ghostery/adblocker-extended-selectors": "2.20.7",
     "@mozilla/readability": "0.6.0",
-    "electron": "45.8.2",
+    "electron": "45.8.3",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "qrcode-generator": "2.0.4"
