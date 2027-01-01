@@ -90,10 +90,13 @@ class Tab {
   arrived(url, fresh, code) {
     if (url === 'about:blank' && this.url && !fresh) return;
     const whole = this.wc?.getURL() || ''; if (whole.startsWith('view-source:')) url = whole;
-    this.url = url; this.page = null; this.error = null;
+    // The page behind a message moves on by itself: the message stays. So do pages of the app, which load() and back() take away.
+    if (!fresh && this.error) return;
+    this.url = url; this.error = null;
     if (fresh) { this.title = ''; this.icon = this.private ? '' : this.b.store.icon(urls.host(url)) || ''; this.upgraded = null; this.applyZoom(); }
     if (this.keeps() && code < 400) this.b.store.visit(url, fresh ? '' : this.title);
-    this.win.changed();
+    // A late message may have put the page away after it was asked for.
+    this.win.place(); this.win.changed();
   }
   fail(e) { this.error = e; this.loading = false; this.url = e.url; this.title = urls.displayHost(e.url); this.win.place(); this.win.changed(); }
   /** Again without encryption, as the site has none. */
