@@ -23,6 +23,11 @@ $p = Get-Process Mono
 $p | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
 Start-Sleep 4
 Check (-not (Get-Process Mono -ErrorAction SilentlyContinue)) 'closes'
+# There is no Windows Hello here: what counts is that Windows answers (1 is "no such device"), with a window and without.
+$able = & "$dir\resources\vpn\monovpn.exe" hello able | Out-String; $ask = & "$dir\resources\vpn\monovpn.exe" hello ask 0 | Out-String
+"Windows Hello: $($able.Trim()) / $($ask.Trim())"
+Check ($able -match '^(yes 0|none [1-4])') 'Windows Hello can be looked for'
+Check ($ask -match '^\w+ [0-6]') 'and asked'
 Start-Process "$dir\Uninstall Mono.exe" '/S' -Wait; Start-Sleep 5
 Check (-not (Test-Path $exe)) 'taken off'
 Check (-not (Test-Path 'HKCU:\Software\Clients\StartMenuInternet\Mono')) 'no longer a browser'

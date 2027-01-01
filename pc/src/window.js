@@ -7,7 +7,7 @@ const BAR = 40;
 /** A window: the app's own page fills all of it, and the page of the tab lies on top of that, below the toolbar. */
 class Win {
   constructor(b, o = {}) {
-    this.b = b; this.tabs = []; this.active = null; this.closed = []; this.top = 84; this.raised = false; this.filming = null; this.recent = [];
+    this.b = b; this.tabs = []; this.active = null; this.closed = []; this.top = 84; this.raised = false; this.filming = null; this.recent = []; this.groups = [];
     const s = b.store.set, area = o.bounds || s.bounds, ok = area && screen.getAllDisplays().some(d => area.x < d.bounds.x + d.bounds.width - 80 && area.x + area.width > d.bounds.x + 80 && area.y >= d.bounds.y - 10 && area.y < d.bounds.y + d.bounds.height - 60);
     const at = ok ? { ...area } : { width: 1240, height: 800 };
     if (b.wins.size && ok) { at.x += 28; at.y += 28; }
@@ -35,8 +35,8 @@ class Win {
     this.ready = new Promise(f => wc.once('did-finish-load', f)).then(() => { this.base.show(); this.push(); });
   }
   /** The window's own buttons, in the colour of the row they are in. */
-  overlay() { const p = this.active?.private, d = p || this.b.dark(); return { color: p ? '#1b1b1b' : d ? '#000000' : '#f2f2f2', symbolColor: d ? '#f5f5f5' : '#0a0a0a', height: BAR }; }
-  buttons() { const o = this.overlay(); if (this.buttonsNow === o.color) return; this.buttonsNow = o.color; try { this.base.setTitleBarOverlay(o); } catch {} }
+  overlay() { const p = this.active?.private, d = p || this.b.dark(), side = this.b.store.set.sideTabs; return { color: p ? '#1b1b1b' : side ? (d ? '#111111' : '#ffffff') : d ? '#000000' : '#f2f2f2', symbolColor: d ? '#f5f5f5' : '#0a0a0a', height: side ? 43 : BAR }; }
+  buttons() { const o = this.overlay(), now = o.color + o.height; if (this.buttonsNow === now) return; this.buttonsNow = now; try { this.base.setTitleBarOverlay(o); } catch {} }
   look() { const d = this.b.dark(); this.buttons(); this.base.setBackgroundColor(d ? '#000000' : '#ffffff'); this.changed(); }
   remember() {
     clearTimeout(this.keep);
@@ -47,13 +47,15 @@ class Win {
   changed() { if (!this.soon) this.soon = setTimeout(() => { this.soon = null; this.push(); }, 16); }
   push() { if (!this.base.isDestroyed()) { this.base.setTitle(this.active ? this.active.name() + ' – Mono' : 'Mono'); this.send('state', this.b.stateFor(this)); } }
 
+  /** How much of the left side the tabs take. */
+  left() { const s = this.b.store.set; return !s.sideTabs ? 0 : s.sideSmall ? 50 : Math.max(150, Math.min(s.sideWidth, 480, Math.round(this.base.getContentBounds().width / 2))); }
   place() {
     if (this.base.isDestroyed()) return;
     const { width, height } = this.base.getContentBounds(), t = this.active, film = this.filming && this.filming === t;
     this.ui.setBounds(film ? { x: 0, y: 0, width: 0, height: 0 } : { x: 0, y: 0, width, height });
     const show = t && t.view && !t.page && !t.error;
     if (this.shown && this.shown !== (show ? t.view : null)) { const old = this.shown; this.shown = null; if (show) { this.attach(t); } try { this.base.contentView.removeChildView(old); } catch {} }
-    if (show) { this.attach(t); t.view.setBounds(film ? { x: 0, y: 0, width, height } : { x: 0, y: this.top, width, height: Math.max(0, height - this.top) }); }
+    if (show) { this.attach(t); t.view.setBounds(film ? { x: 0, y: 0, width, height } : { x: this.left(), y: this.top, width: width - this.left(), height: Math.max(0, height - this.top) }); }
   }
   attach(t) { if (this.shown === t.view) return; this.shown = t.view; this.base.contentView.addChildView(t.view); if (this.raised) this.base.contentView.addChildView(this.ui); if (this.popView) this.base.contentView.addChildView(this.popView); }
   detach(t) { if (t.view && this.shown === t.view) { this.shown = null; try { this.base.contentView.removeChildView(t.view); } catch {} } }
@@ -99,7 +101,7 @@ class Win {
     if (mine !== this.popTurn || this.popKind !== o.kind || this.base.isDestroyed()) return;
     this.popView.webContents.send('pop', { ...o, dark: this.b.dark() });
     const { width, height } = this.base.getContentBounds();
-    if (o.kind === 'link') { const w = Math.min(Math.round(width * 0.6), 24 + o.text.length * 7); this.popView.setBounds({ x: 0, y: height - 26, width: w, height: 26 }); }
+    if (o.kind === 'link') { const w = Math.min(Math.round(width * 0.6), 24 + o.text.length * 7); this.popView.setBounds({ x: this.left(), y: height - 26, width: w, height: 26 }); }
     else if (o.kind === 'toast') this.popView.setBounds({ x: Math.round((width - this.popWide) / 2), y: height - 66, width: this.popWide, height: 42 });
     else { const h = 12 + o.rows.length * 46, w = 300, y = o.y + h > height ? Math.max(this.top, o.y - h - (o.tall || 40)) : o.y; this.popView.setBounds({ x: Math.max(4, Math.min(o.x, width - w - 4)), y, width: w, height: h }); }
     this.base.contentView.addChildView(this.popView); this.popView.setVisible(true);
@@ -125,48 +127,94 @@ class Win {
     let i = this.tabs.length;
     if (after && this.tabs.includes(after)) { i = this.tabs.indexOf(after) + 1; while (i < this.tabs.length && this.tabs[i].opener === after.id) i++; }
     this.tabs.splice(Math.max(i, t.pinned ? 0 : this.tabs.filter(x => x.pinned).length), 0, t);
+    if (after?.group && !t.pinned) t.group = after.group;
+    this.settle(t);
   }
   select(t) {
     if (!t || !this.tabs.includes(t)) return;
     if (this.active !== t) { this.active && (this.active.seen = Date.now()); if (this.filming) this.film(this.filming, false); this.pop(null); this.send('leave'); }
+    const g = this.group(t.group); if (g) g.closed = false;
     this.active = t; t.seen = Date.now(); this.recent = [t, ...this.recent.filter(x => x !== t)];
     t.wake(); this.place(); this.buttons();
     if (t.wc && !t.page) t.wc.focus();
     if (t.page === 'home') { this.ui.webContents.focus(); this.send('type'); }
     this.changed(); this.b.keepSession();
   }
-  step(d) { const i = this.tabs.indexOf(this.active); this.select(this.tabs[(i + d + this.tabs.length) % this.tabs.length]); }
+  /** Without those in closed groups. */
+  seenTabs() { return this.b.store.set.tabGroups ? this.tabs.filter(t => !this.group(t.group)?.closed) : this.tabs; }
+  step(d) { const l = this.seenTabs(), i = l.indexOf(this.active); if (l.length) this.select(l[(i + d + l.length) % l.length]); }
   close(t) {
     const i = this.tabs.indexOf(t); if (i < 0) return;
-    if (!t.private && !t.page && urls.isWeb(t.url)) { this.b.closedTabs.push({ url: t.url, title: t.title, past: t.past(), at: i }); if (this.b.closedTabs.length > 25) this.b.closedTabs.shift(); }
+    if (!t.private && !t.page && urls.isWeb(t.url)) { this.b.closedTabs.push({ url: t.url, title: t.title, past: t.past(), at: i, group: this.group(t.group) }); if (this.b.closedTabs.length > 25) this.b.closedTabs.shift(); }
     this.tabs.splice(i, 1); this.recent = this.recent.filter(x => x !== t);
     if (this.active === t) {
       this.active = null;
       if (this.filming) { this.filming = null; this.base.setFullScreen(false); }
-      const to = this.tabs.find(x => x.id === t.opener) || this.tabs[Math.min(i, this.tabs.length - 1)];
+      const near = this.seenTabs(), to = this.tabs.find(x => x.id === t.opener) || near.find(x => this.tabs.indexOf(x) >= i) || near.at(-1) || this.tabs[Math.min(i, this.tabs.length - 1)];
       if (to) this.select(to);
     }
     t.end();
     this.b.left(t);
     if (!this.tabs.length && !this.base.isDestroyed()) return this.base.close();
-    this.place(); this.changed(); this.b.keepSession();
+    this.tidy(); this.place();
   }
-  move(t, to) { const i = this.tabs.indexOf(t); if (i < 0) return; const p = this.tabs.filter(x => x.pinned).length; to = t.pinned ? Math.min(to, p - 1) : Math.max(to, p); this.tabs.splice(i, 1); this.tabs.splice(Math.max(0, Math.min(to, this.tabs.length)), 0, t); this.changed(); this.b.keepSession(); }
-  pin(t, on) { t.pinned = on; const r = this.tabs.filter(x => x !== t), n = r.filter(x => x.pinned).length; r.splice(n, 0, t); this.tabs = r; this.changed(); this.b.keepSession(); }
-  /** Into a window of its own. */
-  tearOff(t) {
-    if (this.tabs.length < 2) return;
-    const i = this.tabs.indexOf(t);
-    this.detach(t); this.tabs.splice(i, 1); this.recent = this.recent.filter(x => x !== t);
-    if (this.active === t) { this.active = null; this.select(this.tabs[Math.min(i, this.tabs.length - 1)]); }
+  move(t, to) { const i = this.tabs.indexOf(t); if (i < 0) return; const p = this.tabs.filter(x => x.pinned).length; to = t.pinned ? Math.min(to, p - 1) : Math.max(to, p); this.tabs.splice(i, 1); this.tabs.splice(Math.max(0, Math.min(to, this.tabs.length)), 0, t); this.settle(t, true); this.tidy(); }
+  pin(t, on) { t.pinned = on; t.group = 0; const r = this.tabs.filter(x => x !== t), n = r.filter(x => x.pinned).length; r.splice(n, 0, t); this.tabs = r; this.tidy(); }
+  /** One tab, or those of the group [g], into a window of their own. */
+  tearOff(list, g) {
+    list = [].concat(list); if (!list.length || list.length >= this.tabs.length) return;
+    const i = this.tabs.indexOf(list[0]), front = list.includes(this.active) ? this.active : list[0];
+    for (const t of list) this.detach(t);
+    this.tabs = this.tabs.filter(x => !list.includes(x)); this.recent = this.recent.filter(x => !list.includes(x));
+    if (list.includes(this.active)) { this.active = null; const l = this.seenTabs(); this.select(l.find(x => this.tabs.indexOf(x) >= i) || l.at(-1) || this.tabs[0]); }
     const w = new Win(this.b, { bounds: this.base.getBounds() });
-    t.win = w; w.tabs.push(t); w.select(t); this.place(); this.changed();
+    if (g) w.groups.push({ ...g, closed: false });
+    for (const t of list) { t.win = w; if (!g) t.group = 0; w.tabs.push(t); }
+    w.select(front); this.tidy(); this.place();
     return w;
+  }
+
+  // ---- Groups: tabs which stand side by side and have a name. They hold as long as they have a tab. ----
+  group(id) { return id ? this.groups.find(g => g.id === id) : undefined; }
+  members(g) { return this.tabs.filter(t => t.group === g.id); }
+  tidy() { this.groups = this.groups.filter(g => this.tabs.some(t => t.group === g.id)); this.changed(); this.b.keepSession(); }
+  /** After [t] got a new place: in the middle of a group it belongs to it; away from its own it leaves that ([moved]) or goes back. */
+  settle(t, moved) {
+    const i = this.tabs.indexOf(t), l = this.tabs[i - 1]?.group || 0, r = this.tabs[i + 1]?.group || 0;
+    if (t.pinned) { t.group = 0; return; }
+    if (l && l === r) { t.group = l; return; }
+    if (!t.group || l === t.group || r === t.group) return;
+    const own = this.tabs.filter(x => x !== t && x.group === t.group); if (!own.length) return;
+    if (moved) { t.group = 0; return; }
+    this.tabs.splice(i, 1); this.tabs.splice(this.tabs.indexOf(own.at(-1)) + 1, 0, t);
+  }
+  /** Not into the middle of a group, and not before pinned tabs. */
+  gap(rest, at) { at = Math.max(at, rest.filter(t => t.pinned).length); while (at > 0 && at < rest.length && rest[at].group && rest[at].group === rest[at - 1].group) at++; return Math.min(at, rest.length); }
+  /** Puts [list] into [g], or into a new group where the first of them is. */
+  gather(list, g) {
+    list = this.tabs.filter(t => list.includes(t) && !t.pinned); if (!list.length) return;
+    const first = this.tabs.indexOf(list[0]), rest = this.tabs.filter(t => !list.includes(t));
+    if (!g) this.groups.push(g = { id: this.b.newId(), name: '', closed: false });
+    const last = rest.findLastIndex(t => t.group === g.id);
+    for (const t of list) t.group = g.id;
+    rest.splice(last >= 0 ? last + 1 : this.gap(rest, first), 0, ...list); this.tabs = rest;
+    if (list.includes(this.active)) g.closed = false;
+    this.tidy(); return g;
+  }
+  ungroup(list) {
+    for (const t of [].concat(list)) { const g = t.group; if (!g) continue; t.group = 0; const last = this.tabs.findLastIndex(x => x.group === g), i = this.tabs.indexOf(t); if (last > i) { this.tabs.splice(i, 1); this.tabs.splice(last, 0, t); } }
+    this.tidy();
+  }
+  moveGroup(g, to) { const m = this.members(g), rest = this.tabs.filter(t => t.group !== g.id); rest.splice(this.gap(rest, to), 0, ...m); this.tabs = rest; this.tidy(); }
+  fold(g, on) {
+    g.closed = on;
+    if (on && this.active?.group === g.id) { const l = this.seenTabs(), i = this.tabs.indexOf(this.active), to = l.find(x => this.tabs.indexOf(x) > i) || l.at(-1); if (to) this.select(to); else this.add(); }
+    this.tidy();
   }
   gone() {
     this.b.wins.delete(this);
     for (const t of this.tabs.splice(0)) { t.end(); this.b.left(t); }
-    this.ui.webContents.close(); this.popView?.webContents.close();
+    this.ui.webContents.close(); this.popView?.webContents.close(); this.b.pinDone(this);
     if (this.b.last === this) this.b.last = [...this.b.wins].at(-1);
   }
 }

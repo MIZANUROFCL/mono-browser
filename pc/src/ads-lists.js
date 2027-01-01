@@ -11,6 +11,7 @@ module.exports = [
   ['danger', 'badware', U + 'filters/badware.txt'],
   ['danger', 'resource-abuse', U + 'filters/resource-abuse.txt'],
   ['danger', 'urlhaus', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt'],
+  ['phishing', 'phishing', 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-agh.txt'],
   ['trackers', 'easyprivacy', E + 'easyprivacy.txt'],
   ['trackers', 'privacy', U + 'filters/privacy.txt'],
   ['cookies', 'easylist-cookies', U + 'thirdparties/easylist-cookies.txt'],
@@ -22,4 +23,6 @@ module.exports = [
   ['regional', 'indianlist', 'https://easylist-downloads.adblockplus.org/indianlist.txt'],
   ['social', 'fanboy-social', E + 'fanboy-social.txt'],
 ];
+/** Lists of whole sites which are not to be opened. They change by the hour and are no part of the engine. */
+module.exports.HOSTS = { urlhaus: 'danger', phishing: 'phishing' };
 module.exports.RESOURCES = 'https://raw.githubusercontent.com/ghostery/adblocker/master/packages/adblocker/assets/ublock-origin/resources.json';

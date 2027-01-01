@@ -54,9 +54,11 @@ For Windows 10 and 11, 64-bit. The same look and the same ideas, made anew for m
 
 - `mono-browser-setup-<version>.exe` installs it for your user, without administrator rights. `mono-browser-portable-<version>.exe` runs without installing.
 - The files are not signed with a paid certificate, so Windows may say **Windows protected your PC**. Compare the SHA-256 on the release page, then choose **More info**, **Run anyway**.
-- It has tabs with sleep, pinning and private tabs, several windows, the ad blocker with an element picker, fingerprint protection, HTTPS first, secure DNS, permissions per site, saved passwords, the WireGuard VPN for the browser alone, downloads with pause, reader, translation, find, full-page pictures, PDF, QR codes for sending a page to the phone, backup and updates.
-- Not there yet: Chrome extensions, tab groups, user scripts and highlights. Video services which need Widevine, such as Netflix, do not play.
-- Bookmarks come over from the phone with a backup file: Settings, Backup, Restore.
+- It has tabs with sleep, pinning, groups and private tabs, on top or as a list on the side, several windows, the ad blocker with an element picker, fingerprint protection, HTTPS first, secure DNS, permissions per site, saved passwords behind a PIN or Windows Hello if you like, warnings about phishing sites and look-alike addresses, the WireGuard VPN for the browser alone, downloads in several parts with pause, reader, translation, find, full-page pictures, PDF, QR codes for sending a page to the phone, backup and updates.
+- Not there yet: Chrome extensions, user scripts and highlights. Video services which need Widevine, such as Netflix, do not play.
+- Bookmarks come from Chrome, Edge, Brave, Vivaldi or Opera with one click: Bookmarks, **From other browsers**. From the phone they come with a backup file: Settings, Backup, Restore.
+- A newer Chromium is looked for every day, and built and tested by itself; Mono then offers the new version once it is released.
+- Its releases are called `pc-<version>`. The PIN keeps other people at your computer from seeing passwords in Mono. It is no protection against harmful programs which run as you.
 
 How to build it is in [pc/README.md](pc/README.md).
 
@@ -112,6 +114,6 @@ Parts by others:
 | Windows only: [Electron](https://www.electronjs.org) with Chromium | MIT and others, in the installed `LICENSE.electron.txt` and `LICENSES.chromium.html` |
 | Windows only: [Ghostery's ad blocker engine](https://github.com/ghostery/adblocker) and [tldts](https://github.com/remusao/tldts) | [MPL 2.0](licenses/mpl-2.0.txt), [MIT](licenses/tldts.txt) |
 | Windows only: [Readability](https://github.com/mozilla/readability), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | [Apache 2.0](licenses/apache-2.0.txt), [MIT](licenses/qrcode-generator.txt) |
-| Windows only: the filter lists it comes with, from EasyList, uBlock Origin, Peter Lowe, IndianList and URLhaus | those of the lists, named at the top of each file |
+| Windows only: the filter lists it comes with, from EasyList, uBlock Origin, Peter Lowe, IndianList, URLhaus and the [phishing filter](https://gitlab.com/malware-filter/phishing-filter) (CC BY-SA 4.0, from OpenPhish, PhishTank and IPThreat) | those of the lists, named at the top of each file |
 
 Mono is not connected to Google, Apple, Brave, Proton or WireGuard. WireGuard is a registered trademark of Jason A. Donenfeld.

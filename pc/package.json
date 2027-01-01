@@ -1,7 +1,7 @@
 {
   "name": "mono-browser",
   "productName": "Mono",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "A light, monochrome web browser with ad blocking and a VPN that stays inside the browser",
   "license": "GPL-3.0-only",
   "repository": "github:MIZANUROFCL/mono-browser",
@@ -25,7 +25,7 @@
   "scripts": {
     "prep": "node prep.js --lists linux/amd64 windows/amd64",
     "start": "electron .",
-    "test": "node test/unit.cjs && node test/browse-test.cjs && node test/privacy-test.cjs && node test/vpn-test.cjs",
+    "test": "node test/unit.cjs && node test/browse-test.cjs && node test/privacy-test.cjs && node test/more-test.cjs && node test/vpn-test.cjs",
     "dist": "electron-builder --win nsis portable --x64 --publish never"
   },
   "build": {

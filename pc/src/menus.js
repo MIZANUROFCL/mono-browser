@@ -26,12 +26,20 @@ exports.page = (b, t, p) => {
 };
 /** The right mouse button in one of the app's own text fields. */
 exports.field = (win, p) => { const wc = win.ui.webContents, can = p.editFlags; show(win, [p.isEditable && { label: 'Cut', enabled: can.canCut, click: () => wc.cut() }, { label: 'Copy', enabled: can.canCopy, click: () => wc.copy() }, p.isEditable && [{ label: 'Paste', enabled: can.canPaste, click: () => wc.paste() }, { label: 'Paste and go', enabled: can.canPaste, click: () => win.send('paste', clipboard.readText()) }, { label: 'Select all', click: () => wc.selectAll() }]]); };
+const title = (win, g) => g.name || (win.members(g).length === 1 ? cut(win.members(g)[0].name()) : win.members(g).length + ' tabs'), name = (win, g) => { if (g) { win.ui.webContents.focus(); win.send('group', { id: g.id, name: g.name }); } };
+/** The right mouse button on the name of a group. */
+exports.group = (b, win, g) => {
+  const i = (label, click, o) => ({ label, click, ...o }), m = win.members(g);
+  show(win, [i('Name…', () => name(win, g)), i('New tab in the group', () => win.add({ after: m.at(-1) })), i(g.closed ? 'Open' : 'Fold', () => win.fold(g, !g.closed)), i('Move to new window', () => win.tearOff(m, g), { enabled: m.length < win.tabs.length }), line, i('Ungroup', () => win.ungroup(m)), i(m.length === 1 ? 'Close the tab' : `Close ${m.length} tabs`, () => { if (m.length === win.tabs.length) win.add(); m.forEach(t => win.close(t)); })]);
+};
 /** The right mouse button on a tab. */
 exports.tab = (b, win, t) => {
-  const i = (label, click, o) => ({ label, click, ...o }), others = win.tabs.filter(x => x !== t && !x.pinned), n = win.tabs.indexOf(t);
+  const i = (label, click, o) => ({ label, click, ...o }), others = win.tabs.filter(x => x !== t && !x.pinned), n = win.tabs.indexOf(t), s = b.store.set, amp = x => x.replace(/&/g, '&&'), site = urls.isWeb(t.url) && !t.page ? urls.site(t.url) : '', alike = site ? win.tabs.filter(x => !x.pinned && !x.page && urls.site(x.url) === site) : [];
   show(win, [
     i('New tab', () => win.add({ after: t })), line,
     i('Reload', () => t.reload(), { enabled: !t.page }), i('Duplicate', () => b.duplicate(t)), i(t.pinned ? 'Unpin' : 'Pin', () => win.pin(t, !t.pinned)), i(t.muted ? 'Unmute' : 'Mute', () => t.mute(!t.muted)), i('Move to new window', () => win.tearOff(t), { enabled: win.tabs.length > 1 }), i('Put to sleep', () => t.sleep(), { enabled: !!t.view && !t.page && t !== win.active }), line,
+    s.tabGroups && !t.pinned && [{ label: 'Add to group', submenu: [i('New group', () => name(win, win.gather([t]))), ...win.groups.filter(g => g.id !== t.group).map(g => i(amp(title(win, g)), () => win.gather([t], g)))] }, t.group && i('Take out of the group', () => win.ungroup(t)), alike.length > 1 && i(`Group the ${alike.length} tabs of ${site}`, () => { const g = win.gather(alike); g.name = site.split('.')[0]; win.changed(); }), line],
+    i('Tabs on the side', () => b.setting('sideTabs', !s.sideTabs), { type: 'checkbox', checked: s.sideTabs }), line,
     i('Close', () => win.close(t)), i('Close others', () => others.forEach(x => win.close(x)), { enabled: !!others.length }), i('Close tabs to the right', () => win.tabs.slice(n + 1).filter(x => !x.pinned).forEach(x => win.close(x)), { enabled: win.tabs.slice(n + 1).some(x => !x.pinned) }), line,
     i('Reopen closed tab', () => b.reopen(win), { enabled: !!b.closedTabs.length }),
   ]);

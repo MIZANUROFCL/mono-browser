@@ -18,6 +18,10 @@ func ours(net.Conn) bool { return false }
 // For computers this is a program of its own, which the browser starts. What to connect to comes in through standard
 // input, as anyone on the computer can read a program's arguments. It ends when the browser does.
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "hello" {
+		fmt.Println(hello(os.Args[2:]))
+		return
+	}
 	in := bufio.NewReader(os.Stdin)
 	line, err := in.ReadBytes('\n')
 	var c struct {

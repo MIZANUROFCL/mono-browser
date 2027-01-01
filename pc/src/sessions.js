@@ -1,7 +1,7 @@
 'use strict';
 const path = require('path'), crypto = require('crypto');
 const { ipcMain, webContents } = require('electron');
-const urls = require('./urls');
+const urls = require('./urls'), { pretends } = require('./lookalike');
 
 const LOCAL = /^(localhost|.*\.(local|localhost|lan|home|internal|test)|127\..*|10\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|\[.*])$/;
 /** What a page may ask for, by the names of the settings. */
@@ -43,7 +43,7 @@ class Net {
     ses.setUserAgent(this.agent(ses));
     ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '../shared/preload-tab.js') });
     ses.setSpellCheckerEnabled(s.spellcheck);
-    ses.webRequest.onBeforeRequest(async (d, done) => { await b.routes.get(ses); if (b.waiting && !b.ads.engine && b.tabOf(d.webContents)) await b.waiting; let r = {}; try { r = this.before(d); } catch (e) { console.error(e); } done(r); });
+    ses.webRequest.onBeforeRequest(async (d, done) => { if (d.url === 'http://mono.invalid/' && !b.tabOf(d.webContents)) return done({}); await b.routes.get(ses); if (b.waiting && !b.ads.engine && b.tabOf(d.webContents)) await b.waiting; let r = {}; try { r = this.before(d); } catch (e) { console.error(e); } done(r); });
     ses.webRequest.onBeforeSendHeaders((d, done) => {
       const h = d.requestHeaders;
       if (s.gpc) { h['Sec-GPC'] = '1'; h.DNT = '1'; }
@@ -77,7 +77,10 @@ class Net {
       if (!tab) return {};
       const site = urls.site(url);
       if (s.blockedSites.includes(site)) { b.refuse(tab, url, 'blocked'); return { cancel: true }; }
-      if (!this.trusted.has(site) && b.ads.dangerous(url)) { b.refuse(tab, url, 'danger'); return { cancel: true }; }
+      if (!this.trusted.has(site)) {
+        const bad = b.ads.dangerous(url); if (bad) { b.refuse(tab, url, bad); return { cancel: true }; }
+        const like = s.lookalike && !b.store.site(site).known && pretends(urls.host(url)); if (like) { b.refuse(tab, url, 'fake', like); return { cancel: true }; }
+      }
       tab.count = 0;
       if (d.method !== 'GET') return {};
       let to = s.cleanLinks ? urls.clean(url) : url;

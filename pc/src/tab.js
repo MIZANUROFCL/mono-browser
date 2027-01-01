@@ -9,11 +9,11 @@ const NAMES = { home: 'New tab', settings: 'Settings', history: 'History', bookm
 class Tab {
   constructor(b, win, o = {}) {
     Object.assign(this, { b, win, id: next++, private: !!o.private, page: o.page || null, pageArg: '', url: '', title: '', icon: '', loading: false, error: null, view: null, pinned: false, muted: false, audible: false, count: 0, zoom: 1, seen: Date.now(), typed: false,
-      homeFirst: o.page === 'home', saved: null, questions: [], find: null, reader: false, opener: o.opener || 0 });
+      homeFirst: o.page === 'home', saved: null, questions: [], find: null, reader: false, opener: o.opener || 0, group: 0 });
   }
   get wc() { const w = this.view?.webContents; return w && !w.isDestroyed() ? w : null; }
   name() { return this.page ? (this.private && this.page === 'home' ? 'Private tab' : NAMES[this.page]) : this.title || urls.displayHost(this.url) || 'New tab'; }
-  brief() { return { id: this.id, title: this.name(), url: this.page ? '' : this.url, page: this.page, icon: this.page ? '' : this.icon, loading: !this.page && this.loading, private: this.private, pinned: this.pinned, muted: this.muted, audible: this.audible, asleep: !this.page && !this.view }; }
+  brief() { return { id: this.id, title: this.name(), url: this.page ? '' : this.url, page: this.page, icon: this.page ? '' : this.icon, loading: !this.page && this.loading, private: this.private, pinned: this.pinned, muted: this.muted, audible: this.audible, asleep: !this.page && !this.view, group: this.b.store.set.tabGroups && this.group || 0 }; }
 
   /** The engine for this tab. [given] is one which a page has opened. */
   make(given) {
@@ -43,7 +43,7 @@ class Tab {
       if (this.upgraded && urls.host(url) === urls.host(this.upgraded) && !/CERT/.test(text)) return this.plain();
       if (this.error?.url === url && this.error.kind !== 'load') return;
       // The page before may have arrived in between and wiped the reason away.
-      if (code === -20 && this.refused?.url === url) return this.fail({ kind: this.refused.kind, url, text: '' });
+      if (code === -20 && this.refused?.url === url) return this.fail({ kind: this.refused.kind, url, text: this.refused.text });
       this.fail({ kind: /CERT|SSL/.test(text) ? 'cert' : 'load', url, text, code });
     });
     wc.on('render-process-gone', (e, d) => { if (d.reason !== 'clean-exit') this.fail({ kind: 'crash', url: this.url, text: d.reason }); });

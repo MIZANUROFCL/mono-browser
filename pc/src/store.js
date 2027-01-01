@@ -7,23 +7,25 @@ const DEFAULTS = {
   // Search
   engine: 'Google', customEngines: [], suggestions: true, quickSearch: true, translateTo: '',
   // Browsing
-  restoreTabs: true, homeUrl: '', blockPopups: true, askWhere: false, downloadFolder: '', sleepTabs: 30, zoom: 100, spellcheck: true, noAutoplay: false, askClose: false, forceDark: false,
+  restoreTabs: true, homeUrl: '', blockPopups: true, askWhere: false, downloadFolder: '', sleepTabs: 30, zoom: 100, spellcheck: true, noAutoplay: false, askClose: false, forceDark: false, parts: 4,
+  // Tabs
+  tabGroups: true, sideTabs: false, sideSmall: false, sideWidth: 220,
   // Privacy
   shield: true, thirdPartyCookies: true, gpc: true, cleanLinks: true, saveHistory: true, clearOnExit: false, httpsFirst: true, forgetSites: false, forgetNot: [], dns: 'off',
   permits: { camera: 'ask', microphone: 'ask', location: 'ask', notifications: 'ask', clipboard: 'ask', screen: 'ask', apps: 'ask' },
   sites: {}, // host to { ads, shield, zoom, camera, … }
-  blockedSites: [],
+  blockedSites: [], lookalike: true,
   // Ads
-  adblock: true, adHide: true, adScripts: true, adGroups: { ads: true, trackers: true, danger: true, cookies: true, annoyances: true, regional: true, social: false }, adRules: '', blockedTotal: 0,
+  adblock: true, adHide: true, adScripts: true, adGroups: { ads: true, trackers: true, danger: true, phishing: true, cookies: true, annoyances: true, regional: true, social: false }, adRules: '', blockedTotal: 0,
   // Passwords
-  savePasswords: true, fillForms: true, neverSave: [],
+  savePasswords: true, fillForms: true, neverSave: [], lockAfter: 5, lockFill: false,
   // VPN
   vpnOn: false, vpnServer: '', vpnBest: true, vpnKill: true,
   updateCheck: true, updateAt: 0, updateHushed: '',
   bounds: null, maximized: false,
 };
 /** Not in a backup: what belongs to this computer alone. */
-const OWN = ['vpnOn', 'vpnServer', 'bounds', 'maximized', 'updateAt', 'updateHushed', 'blockedTotal', 'downloadFolder'];
+const OWN = ['vpnOn', 'vpnServer', 'bounds', 'maximized', 'updateAt', 'updateHushed', 'blockedTotal', 'downloadFolder', 'lockAfter', 'lockFill'];
 const same = (a, b) => Array.isArray(a) ? Array.isArray(b) : a === null || typeof a === typeof b && !Array.isArray(b) && b !== null;
 
 /** One JSON file, kept in memory and written a moment after the last change. Written aside first, so that a power cut leaves the old one whole. */

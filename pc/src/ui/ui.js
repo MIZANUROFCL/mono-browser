@@ -20,50 +20,83 @@ const fav = (icon, spare = 'globe') => h('div.fav', null, icon ? h('img', { src:
 
 for (const [id, i] of [['new', 'plus'], ['back', 'arrow-left'], ['forward', 'arrow-right'], ['reload', 'rotate-cw'], ['home', 'house'], ['more', 'ellipsis'], ['dl', 'download'], ['vpnb', 'globe-lock']]) $('#' + id).append(ic(i));
 new ResizeObserver(() => call('height', $('#head').offsetHeight)).observe($('#head'));
-new ResizeObserver(() => { $('#content').style.top = $('#head').offsetHeight + 'px'; }).observe($('#head'));
+new ResizeObserver(() => { $('#content').style.top = $('#side').style.top = $('#head').offsetHeight + 'px'; }).observe($('#head'));
 
 // ---- Tabs ----
-const tabEls = new Map();
+const tabEls = new Map(), onSide = () => S.settings.sideTabs;
 function tabs() {
-  const box = $('#tabs');
-  for (const [id, e] of tabEls) if (!S.tabs.some(t => t.id === id)) { e.remove(); tabEls.delete(id); }
-  S.tabs.forEach((t, i) => {
-    let e = tabEls.get(t.id);
-    const key = JSON.stringify([t, t.id === S.active]);
-    if (!e) {
-      e = h('div.tab.in', { role: 'tab', onanimationend: () => e.classList.remove('in') }); tabEls.set(t.id, e);
-      e.onpointerdown = ev => { if (ev.button === 0 && !ev.target.closest('button')) { if (S.active !== t.id) call('tab', 'select', t.id); drag(ev, e, t.id); } };
-      e.onauxclick = ev => { if (ev.button === 1) call('tab', 'close', t.id); };
-      e.oncontextmenu = ev => { ev.preventDefault(); call('tab', 'menu', t.id); };
-    }
-    if (e.key !== key) {
-      e.key = key;
-      e.title = t.title + (t.url ? '\n' + t.url : ''); e.setAttribute('aria-selected', t.id === S.active);
-      e.classList.toggle('on', t.id === S.active); e.classList.toggle('pin', t.pinned); e.classList.toggle('asleep', t.asleep);
-      e.replaceChildren(t.loading ? h('div.fav', null, h('div.spin')) : t.page ? h('div.fav', null, ic(t.private ? 'venetian-mask' : PAGE_ICONS[t.page])) : fav(t.icon, t.private ? 'venetian-mask' : 'globe'), h('div.tt', null, t.title),
-        ...(t.muted || t.audible ? [h('button.ts', { title: t.muted ? 'Unmute' : 'Mute', onclick: () => call('tab', 'mute', t.id) }, ic(t.muted ? 'volume-x' : 'volume-2'))] : []), h('button.tx', { title: 'Close (Ctrl+W)', onclick: () => call('tab', 'close', t.id) }, ic('x')));
-    }
-    if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null);
-  });
+  const box = $('#tabs'), want = [], shut = new Set(S.groups.filter(g => g.closed).map(g => g.id)); let last = 0;
+  // Where the row stands: on top, or as a list on the left.
+  const home = onSide() ? $('#side') : $('#strip'), moved = box.parentNode !== home;
+  if (moved) { onSide() ? home.insertBefore(box, $('#grip')) : home.prepend(box); }
+  document.body.classList.toggle('side', onSide()); document.body.classList.toggle('small', onSide() && S.settings.sideSmall); html.style.setProperty('--side', S.side + 'px');
+  $('#fold').title = S.settings.sideSmall ? 'Wider' : 'Icons only'; if ($('#fold').is !== S.settings.sideSmall) { $('#fold').is = S.settings.sideSmall; $('#fold').replaceChildren(ic(S.settings.sideSmall ? 'panel-left-open' : 'panel-left-close')); }
+  for (const t of S.tabs) {
+    if (t.group && t.group !== last) want.push(['g' + t.group, groupEl, S.groups.find(g => g.id === t.group)]);
+    last = t.group; if (!shut.has(t.group)) want.push([t.id, tabEl, t]);
+  }
+  const ids = new Set(want.map(w => w[0]));
+  for (const [id, e] of tabEls) if (!ids.has(id)) { e.remove(); tabEls.delete(id); }
+  want.forEach(([id, draw, x], i) => { let e = tabEls.get(id); if (!e) tabEls.set(id, e = draw()); e.show(x); if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); });
+  const now = S.active + '.' + onSide(); if (tabs.now !== now) { tabs.now = now; tabEls.get(S.active)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 }
-function drag(ev, e, id) {
-  const x0 = ev.clientX, y0 = ev.clientY; let on = false, dx = 0;
+function tabEl() {
+  const e = h('div.tab.in', { role: 'tab', onanimationend: () => e.classList.remove('in') }); let id = 0;
+  e.onpointerdown = ev => { if (ev.button === 0 && !ev.target.closest('button')) { if (S.active !== id) call('tab', 'select', id); drag(ev, e, () => S.tabs.filter(t => t.id !== id), to => call('tab', 'move', id, to), () => call('tab', 'out', id)); } };
+  e.onauxclick = ev => { if (ev.button === 1) call('tab', 'close', id); };
+  e.oncontextmenu = ev => { ev.preventDefault(); call('tab', 'menu', id); };
+  e.show = t => {
+    id = t.id; const key = JSON.stringify([t, t.id === S.active]); if (e.key === key) return; e.key = key;
+    e.title = t.title + (t.url ? '\n' + t.url : ''); e.setAttribute('aria-selected', t.id === S.active);
+    e.classList.toggle('on', t.id === S.active); e.classList.toggle('pin', t.pinned); e.classList.toggle('asleep', t.asleep); e.classList.toggle('g', !!t.group);
+    e.replaceChildren(t.loading ? h('div.fav', null, h('div.spin')) : t.page ? h('div.fav', null, ic(t.private ? 'venetian-mask' : PAGE_ICONS[t.page])) : fav(t.icon, t.private ? 'venetian-mask' : 'globe'), h('div.tt', null, t.title),
+      ...(t.muted || t.audible ? [h('button.ts', { title: t.muted ? 'Unmute' : 'Mute', onclick: () => call('tab', 'mute', t.id) }, ic(t.muted ? 'volume-x' : 'volume-2'))] : []), h('button.tx', { title: 'Close (Ctrl+W)', onclick: () => call('tab', 'close', t.id) }, ic('x')));
+  };
+  return e;
+}
+/** The name before the tabs of a group. A click folds them away. */
+function groupEl() {
+  const e = h('div.grp', { role: 'button', tabIndex: 0 }); let id = '';
+  e.onpointerdown = ev => { if (ev.button === 0) drag(ev, e, () => S.tabs.filter(t => t.group !== id), to => call('group', 'move', id, to), null, () => call('group', 'fold', id)); };
+  e.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') call('group', 'fold', id); };
+  e.oncontextmenu = ev => { ev.preventDefault(); call('group', 'menu', id); };
+  e.first = () => S.tabs.find(t => t.group === id)?.id;
+  e.show = g => {
+    id = g.id; const key = JSON.stringify(g); if (e.key === key) return; e.key = key;
+    e.title = (g.name || 'Group') + ', ' + g.n + (g.n === 1 ? ' tab' : ' tabs'); e.setAttribute('aria-expanded', !g.closed); e.classList.toggle('shut', g.closed);
+    e.replaceChildren(ic('chevron-down'), ...(g.name ? [h('span', null, g.name)] : []), ...(g.closed || !g.name ? [h('i', null, String(g.n))] : []));
+  };
+  return e;
+}
+/** [rest] are the tabs which stay where they are; [drop] gets the place among them. */
+function drag(ev, e, rest, drop, out, click) {
+  const side = onSide(), x0 = ev.clientX, y0 = ev.clientY; let on = false;
   const move = v => {
-    dx = v.clientX - x0;
-    if (!on) { if (Math.abs(dx) < 6) return; on = true; e.setPointerCapture(ev.pointerId); e.classList.add('dragging'); }
-    e.style.transform = `translateX(${dx}px)`;
+    const d = side ? v.clientY - y0 : v.clientX - x0;
+    if (!on) { if (Math.abs(d) < 6) return; on = true; e.setPointerCapture(ev.pointerId); e.classList.add('dragging'); }
+    e.style.transform = side ? `translateY(${d}px)` : `translateX(${d}px)`;
   };
   const up = v => {
-    e.removeEventListener('pointermove', move); e.removeEventListener('pointerup', up); e.removeEventListener('pointercancel', up);
-    if (!on) return;
-    const all = [...$('#tabs').children], mid = e.getBoundingClientRect().left + e.offsetWidth / 2;
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    if (!on) { if (v.type === 'pointerup') click?.(); return; }
+    const r = e.getBoundingClientRect(), mid = side ? r.top + r.height / 2 : r.left + r.width / 2;
     e.classList.remove('dragging'); e.style.transform = '';
-    if (v.type === 'pointerup' && v.clientY > 130 && Math.abs(v.clientY - y0) > 100) return call('tab', 'out', id);
-    const to = all.filter(o => o !== e && o.offsetLeft + $('#tabs').offsetLeft * 0 + o.offsetWidth / 2 < mid).length;
-    if (to !== all.indexOf(e)) call('tab', 'move', id, to);
+    if (v.type !== 'pointerup') return;
+    if (out && (side ? v.clientX > S.side + 90 : v.clientY > 130 && Math.abs(v.clientY - y0) > 100)) return out();
+    const l = rest(), all = [...$('#tabs').children].filter(o => o !== e), place = o => { const q = o.getBoundingClientRect(); return side ? q.top + q.height / 2 : q.left + q.width / 2; };
+    let to = l.length;
+    for (const o of all) { const id = o.first ? o.first() : [...tabEls].find(x => x[1] === o)?.[0], i = l.findIndex(t => t.id === id); if (i >= 0 && place(o) > mid) { to = i; break; } }
+    drop(to);
   };
-  e.addEventListener('pointermove', move); e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up);
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
+$('#new2').append(ic('plus'), h('span', null, 'New tab')); $('#new2').onclick = () => call('tab', 'new'); $('#new2').onauxclick = () => call('tab', 'private');
+$('#fold').onclick = () => call('set', 'sideSmall', !S.settings.sideSmall);
+$('#grip').onpointerdown = ev => {
+  const g = $('#grip'); g.setPointerCapture(ev.pointerId); let soon = 0, x = 0;
+  g.onpointermove = v => { x = v.clientX; if (!soon) soon = requestAnimationFrame(() => { soon = 0; call('side', x); }); };
+  g.onpointerup = g.onpointercancel = () => { g.onpointermove = g.onpointerup = g.onpointercancel = null; };
+};
 $('#new').onclick = () => call('tab', 'new'); $('#new').onauxclick = () => call('tab', 'private');
 $('#strip').ondblclick = () => {};
 
@@ -235,6 +268,8 @@ function error(e) {
     load: ['wifi-off', /INTERNET_DISCONNECTED/.test(e.text) ? 'No internet' : /NAME_NOT_RESOLVED/.test(e.text) ? 'This site was not found' : /PROXY/.test(e.text) && S.settings.vpnOn ? 'Waiting for the VPN' : 'This page did not open', /PROXY/.test(e.text) && S.settings.vpnOn ? 'Nothing loads until the VPN is connected. You can change that in the settings.' : `${e.url.slice(0, 200)} (${e.text})`, btn('Try again', say('retry'), true)],
     cert: ['triangle-alert', 'This connection is not safe', `The certificate of ${S.dangerHost} is not valid. Someone may be listening in. (${e.text})`, btn('Go back', say('back'), true), btn('Open anyway', say('trust'))],
     danger: ['triangle-alert', 'This site is dangerous', `${S.dangerHost} is on a list of sites that spread malware.`, btn('Go back', say('back'), true), btn('Open anyway', say('trust'))],
+    phishing: ['shield-alert', 'This site steals passwords', `${S.dangerHost} is on a list of sites which pretend to be others, to get at passwords and money. Type nothing there.`, btn('Go back', say('back'), true), btn('Open anyway', say('trust'))],
+    fake: ['shield-alert', 'Is this the right site?', `${S.dangerHost} looks like ${e.text}, but it is another site. Do not type a password there unless you know it.`, btn('Go to ' + e.text, say('real'), true), btn('Go back', say('back')), btn('Open anyway', say('trust'))],
     blocked: ['ban', 'You blocked this site', S.dangerHost, btn('Go back', say('back'), true), btn('Unblock', say('unblock'))],
     crash: ['triangle-alert', 'This page stopped working', 'Loading it again usually helps.', btn('Load again', say('retry'), true)],
   }, [i, t, s, ...b] = T[e.kind] || T.load;
@@ -270,16 +305,16 @@ const pages = {
       name.replaceChildren(where.length ? h('button', { onclick: () => { where.pop(); draw(); } }, '‹ ' + (folders.find(f => f[0] === where.at(-1))?.[1].trim() || 'Bookmarks')) : 'Bookmarks');
       box.replaceChildren(l.length ? h('div.card', null, l.map(n => n.children ? h('div.row', { onclick: () => { where.push(n.id); q.value = ''; draw(); } }, h('div.fav', null, ic('folder')), h('div.grow', null, h('div', null, n.title), h('small', null, n.children.length + (n.children.length === 1 ? ' item' : ' items'))), act(n)) : linkRow(n, act(n)))) : h('div.empty', null, low ? 'Nothing found' : 'Press Ctrl+D on a page to keep it here'));
     };
-    draw(); return h('div.pg', null, h('h1', null, name, btn('New folder', () => { const [t, a] = field('Name'); dialog('New folder', a, ['Add', async () => { if (!t.value.trim()) return false; await call('editBookmark', 'folder', where.at(-1) || '', t.value.trim()); draw(); }]); }), btn('Import', async () => { await call('importBookmarks'); draw(); }), btn('Export', () => call('exportBookmarks'))), q, box);
+    draw(); return h('div.pg', null, h('h1', null, name, btn('New folder', () => { const [t, a] = field('Name'); dialog('New folder', a, ['Add', async () => { if (!t.value.trim()) return false; await call('editBookmark', 'folder', where.at(-1) || '', t.value.trim()); draw(); }]); }), btn('From other browsers', () => fromBrowsers(draw)), btn('Import', async () => { await call('importBookmarks'); draw(); }), btn('Export', () => call('exportBookmarks'))), q, box);
   },
   passwords() {
     const box = h('div'), q = h('input.find', { placeholder: 'Search', oninput: () => draw() });
     const draw = async () => {
       const r = await call('logins'), l = r.list.filter(x => (x.site + x.user).toLowerCase().includes(q.value.toLowerCase()));
-      box.replaceChildren(!r.able ? h('div.empty', null, 'This computer offers no safe place for passwords') : l.length ? h('div.card', null, l.map(x => { const p = h('small', { style: 'user-select:text' }, x.user || 'No user name'); let on = false; return h('div.row', null, fav('', 'key-round'), h('div.grow', null, h('div', null, x.site), p), ib('eye', 'Show', async () => { on = !on; p.textContent = on ? (x.user ? x.user + '  ·  ' : '') + await call('login', x.id, 'show') : x.user || 'No user name'; }), x.user && ib('clipboard', 'Copy user name', () => call('login', x.id, 'user')), ib('copy', 'Copy password', () => call('login', x.id, 'copy')), ib('trash-2', 'Delete', () => dialog('Delete this password?', h('p', null, x.site + (x.user ? ', ' + x.user : '')), ['Delete', async () => { await call('login', x.id, 'remove'); draw(); }]))); })) : h('div.empty', null, q.value ? 'Nothing found' : 'Mono offers to save a password when you sign in somewhere. They are kept encrypted on this computer.'));
+      box.replaceChildren(!r.able ? h('div.empty', null, 'This computer offers no safe place for passwords') : l.length ? h('div.card', null, l.map(x => { const p = h('small', { style: 'user-select:text' }, x.user || 'No user name'); let on = false, hide; return h('div.row', null, fav('', 'key-round'), h('div.grow', null, h('div', null, x.site), p), ib('eye', 'Show', async () => { clearTimeout(hide); const off = () => { on = false; p.textContent = x.user || 'No user name'; }; if (on) return off(); const s = await call('login', x.id, 'show'); if (s == null) return; on = true; p.textContent = (x.user ? x.user + '  ·  ' : '') + s; hide = setTimeout(off, 30000); }), x.user && ib('clipboard', 'Copy user name', () => call('login', x.id, 'user')), ib('copy', 'Copy password', () => call('login', x.id, 'copy')), ib('trash-2', 'Delete', () => dialog('Delete this password?', h('p', null, x.site + (x.user ? ', ' + x.user : '')), ['Delete', async () => { await call('login', x.id, 'remove'); draw(); }]))); })) : h('div.empty', null, q.value ? 'Nothing found' : 'Mono offers to save a password when you sign in somewhere. They are kept encrypted on this computer.'));
     };
     const add = () => { const [u, a] = field('Site'), [n, c] = field('User name'), [p, d] = field('Password', '', { type: 'password' }); dialog('Add a password', [a, c, d], ['Save', async () => { if (!await call('addLogin', u.value, n.value, p.value)) { toast('A site and a password are needed'); return false; } draw(); }]); };
-    draw(); return h('div.pg', null, h('h1', null, h('span', null, 'Passwords'), btn('Add', add), btn('Import', async () => { if (await call('importLogins')) draw(); }), btn('Export', () => call('exportLogins'))), q, box);
+    draw(); return h('div.pg', null, h('h1', null, h('span', null, 'Passwords'), S.lock.on && ib('lock', 'Lock now', async () => { await call('lock', 'shut'); toast('Locked'); }), btn('Add', add), btn('Import', async () => { if (await call('importLogins')) draw(); }), btn('Export', () => call('exportLogins'))), q, box);
   },
   vpn() { const box = h('div.pg'); box.append(...vpn()); return box; },
   settings,
@@ -306,23 +341,28 @@ function control([k, name, sub, kind, o]) {
     case 'area': return area(v, put);
     case 'sites': return area(v.join('\n'), t => put([...new Set(t.split(/[\s,]+/).map(x => x.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '').toLowerCase()).filter(Boolean))]));
     case 'clear': return opt(name, sub, btn('Choose…', clearData));
-    case 'own': { const l = Object.keys(v); return opt(name, l.length ? l.length + (l.length === 1 ? ' site' : ' sites') : 'None', btn('Show', () => dialog('Sites', l.length ? h('div', { style: 'max-height:50vh;overflow:auto' }, l.map(x => { const r = h('div.row', null, h('div.grow', null, h('div', null, x), h('small', null, Object.entries(v[x]).map(([k, y]) => `${({ ads: 'Ads', shield: 'Fingerprints', zoom: 'Size', popups: 'Pop-ups', ...RULES })[k] || k}: ${y === false ? (k === 'ads' ? 'not blocked' : 'off') : y === 'block' ? 'blocked' : y === 'allow' ? 'allowed' : y + (k === 'zoom' ? '%' : '')}`).join(', '))), ib('x', 'Remove', () => { call('dropSite', x); r.remove(); }, '.stay')); return r; })) : h('p', null, 'What you choose for single sites appears here.')))); }
+    case 'own': { const l = Object.keys(v); return opt(name, l.length ? l.length + (l.length === 1 ? ' site' : ' sites') : 'None', btn('Show', () => dialog('Sites', l.length ? h('div', { style: 'max-height:50vh;overflow:auto' }, l.map(x => { const r = h('div.row', null, h('div.grow', null, h('div', null, x), h('small', null, Object.entries(v[x]).map(([k, y]) => `${({ ads: 'Ads', shield: 'Fingerprints', zoom: 'Size', popups: 'Pop-ups', known: 'Look-alike', ...RULES })[k] || k}: ${y === false ? (k === 'ads' ? 'not blocked' : 'off') : y === 'block' ? 'blocked' : y === 'allow' || y === true ? 'allowed' : y + (k === 'zoom' ? '%' : '')}`).join(', '))), ib('x', 'Remove', () => { call('dropSite', x); r.remove(); }, '.stay')); return r; })) : h('p', null, 'What you choose for single sites appears here.')))); }
     case 'open': return opt(name, k === 'vpn' ? (S.vpn.servers.length || 'No') + ' server' + (S.vpn.servers.length === 1 ? '' : 's') : '', btn('Open', () => call('page', k)));
     case 'folder': return opt(name, v || 'Downloads', btn('Change', () => call('folder')));
     case 'default': return opt(name, S.defaultBrowser ? 'Mono is your default browser' : 'Windows opens its settings; choose Mono there', btn('Set…', () => call('makeDefault')));
-    case 'update': return opt(name + ' ' + S.version, S.update ? `${S.update.version} is available` : '', btn('Look now', async () => { const r = await call('update'); toast({ new: 'A new version is available', none: 'You have the newest version', failed: 'GitHub could not be reached' }[r]); }), btn('Licences', () => call('licences')));
+    case 'update': return opt(name + ' ' + S.version, (S.update ? `${S.update.version} is available. ` : '') + 'Chromium ' + S.chromium, btn('Look now', async () => { const r = await call('update'); toast({ new: 'A new version is available', none: 'You have the newest version', failed: 'GitHub could not be reached' }[r]); }), btn('Licences', () => call('licences')));
+    case 'pin': return opt(name, S.lock.on ? 'On' : sub, S.lock.on && btn('Remove', () => call('lock', 'off')), btn(S.lock.on ? 'Change' : 'Set…', async () => { if (await call('lock', 'free')) newPin(); }));
+    case 'hello': return S.lock.on && S.lock.able ? opt(name, sub, sw(S.lock.hello, async x => { if (!await call('lock', 'hello', x)) again(); })) : null;
+    case 'after': return S.lock.on ? opt(name, sub, select(o, v, async x => { if (!await call('lock', 'after', +x)) again(); })) : null;
+    case 'fill': return S.lock.on ? opt(name, sub, sw(v, async x => { if (!await call('lock', 'fill', x)) again(); })) : null;
+    case 'browsers': return opt(name, sub, btn('Look…', () => fromBrowsers()));
     case 'backup': return opt(name, sub, btn('Save', () => call('backup')), btn('Restore', () => call('restore')));
   }
 }
 function settings() {
   const q = h('input.find', { placeholder: 'Search settings', value: settings.q || '', oninput: () => { settings.q = q.value; draw(); } }), box = h('div');
-  const draw = () => { const w = q.value.toLowerCase().split(/\s+/).filter(Boolean), out = []; for (const [g, l] of SETTINGS) { const m = l.filter(x => w.every(y => (g + ' ' + x[1] + ' ' + x[2]).toLowerCase().includes(y))); if (m.length) out.push(h('h2', { id: g }, g), h('div.card', null, m.map(control))); } box.replaceChildren(...(out.length ? out : [h('div.empty', null, 'Nothing found')])); };
+  const draw = () => { const w = q.value.toLowerCase().split(/\s+/).filter(Boolean), out = []; for (const [g, l] of SETTINGS) { const m = l.filter(x => w.every(y => (g + ' ' + x[1] + ' ' + x[2]).toLowerCase().includes(y))); if (m.length) out.push(h('h2', { id: g }, g), h('div.card', null, m.map(control).filter(Boolean))); } box.replaceChildren(...(out.length ? out : [h('div.empty', null, 'Nothing found')])); };
   draw();
   if (S.pageArg === 'clear') setTimeout(clearData, 50); else if (S.pageArg) setTimeout(() => document.getElementById(S.pageArg)?.scrollIntoView({ block: 'start' }), 0);
   settings.key = settingsKey();
   return h('div.pg', null, h('h1', null, 'Settings'), q, box);
 }
-const settingsKey = () => JSON.stringify([{ ...S.settings, blockedTotal: 0 }, S.listsBusy, S.listsAt, S.update, S.vpn, S.version]);
+const settingsKey = () => JSON.stringify([{ ...S.settings, blockedTotal: 0 }, S.listsBusy, S.listsAt, S.update, S.vpn, S.version, S.lock]);
 /** What changes while a page is open. Not while something is being typed there. */
 const live = {
   settings() { if (settings.key !== settingsKey() && !/^(textarea|input)$/.test(document.activeElement?.localName || '') ) again(); },
@@ -333,6 +373,26 @@ function download(d) {
   const state = { going: `${size(d.done)}${d.total ? ' of ' + size(d.total) : ''}${d.speed ? ' · ' + size(d.speed) + '/s' : ''}`, paused: 'Paused · ' + size(d.done) + (d.total ? ' of ' + size(d.total) : ''), done: d.gone ? 'Moved or deleted' : size(d.done || d.total), broken: 'Did not finish', cancelled: 'Cancelled' }[d.state];
   return h('div.row', { onclick: act('open') }, h('div.fav', null, ic(d.state === 'broken' ? 'triangle-alert' : 'file')), h('div.grow', null, h('div', null, d.name), h('small', null, state + (d.url ? ' · ' + pretty(d.url).split('/')[0] : '')), ['going', 'paused'].includes(d.state) && h('div.meter', null, h('i', { style: `width:${pct}%` }))),
     d.state === 'going' && ib('pause', 'Pause', act('pause'), '.stay'), d.state === 'paused' && ib('play', 'Go on', act('resume'), '.stay'), ['broken', 'cancelled'].includes(d.state) && d.url && ib('rotate-cw', 'Again', act('resume'), '.stay'), ['going', 'paused'].includes(d.state) ? ib('x', 'Cancel', act('cancel'), '.stay') : [d.state === 'done' && !d.gone && ib('folder', 'Show in folder', act('show')), ib('x', 'Take off the list', act('remove')), d.state === 'done' && !d.gone && ib('trash-2', 'Delete the file', act('delete'))]);
+}
+// ---- The lock before passwords ----
+const pinField = name => field(name, '', { type: 'password', autocomplete: 'off', maxLength: 64 });
+function newPin() {
+  const [p, a] = pinField('New PIN or password'), [q, c] = pinField('The same again');
+  dialog('PIN for passwords', [h('p', null, 'Asked for before saved passwords are shown, copied or exported. Nobody can find it out for you, so keep it well.'), a, c], ['Save', async () => { if (p.value.length < 4) { toast('At least 4 signs'); return false; } if (p.value !== q.value) { toast('The two are not the same'); return false; } if (!await call('lock', 'set', p.value)) { toast('That did not work'); return false; } toast('PIN saved'); }]);
+}
+mono.on('pin', async () => {
+  const [p, a] = pinField('PIN'), note = h('p', { style: 'min-height:20px;margin-top:8px;font-size:12.5px' });
+  const wait = async () => { const s = await call('lock', 'wait'); note.textContent = s ? `Too many tries. Wait ${s > 90 ? Math.ceil(s / 60) + ' minutes' : s + ' seconds'}` : ''; if (s && p.isConnected) setTimeout(wait, 1000); };
+  dialog('Passwords are locked', [a, note, h('button', { style: 'font-size:12.5px;text-decoration:underline;color:var(--text2)', onclick: async () => { if (await call('lock', 'forget')) { shut(); again(); } } }, 'Forgot it?')], ['Unlock', async () => { const r = await call('lock', 'try', p.value); if (r === 'yes') return; p.value = ''; p.focus(); if (r === 'wait') wait(); else note.textContent = 'That is not it'; return false; }]);
+  closing = () => call('lock', 'done'); wait();
+});
+mono.on('locked', () => { if (S?.page === 'passwords') again(); });
+mono.on('group', o => { const [n, a] = field('Name', o.name, { maxLength: 40 }); dialog('Group', a, ['Done', () => call('group', 'name', o.id, n.value)]); setTimeout(() => n.select(), 40); });
+
+// ---- Bookmarks of other browsers ----
+async function fromBrowsers(after) {
+  const l = await call('browsers') || [];
+  dialog('Bookmarks from other browsers', l.length ? [h('p', { style: 'margin-bottom:8px' }, 'They are copied; nothing changes there.'), h('div.card', null, l.map(x => h('div.row', null, fav('', 'bookmark'), h('div.grow', null, h('div', null, x.browser), h('small', null, [x.who, x.count + (x.count === 1 ? ' bookmark' : ' bookmarks')].filter(Boolean).join(' · '))), h('button.b.go', { onclick: async () => { shut(); await call('fromBrowser', x.id); after?.(); } }, 'Import'))))] : h('p', null, 'No bookmarks of Chrome, Edge, Brave, Vivaldi or Opera were found on this computer. From Firefox, save them there as an HTML file and use Import.'), null);
 }
 function clearData() {
   const o = [['history', 'History'], ['cookies', 'Cookies and site data (signs you out)'], ['cache', 'Cache'], ['downloads', 'List of downloads']].map(([k, n]) => [k, h('input', { type: 'checkbox', checked: k !== 'downloads' }), n]), t = select({ 1: 'Last hour', 24: 'Last day', 168: 'Last week', 0: 'Everything' }, 0, () => {});

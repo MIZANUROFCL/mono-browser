@@ -19,17 +19,18 @@ class Forms {
   }
   offer(t, m, rows) {
     const z = t.zoom, a = m.at;
-    t.win.pop({ kind: 'logins', rows, x: a ? Math.round(a[0] * z) : 60, y: t.win.top + (a ? Math.round(a[1] * z) + 4 : 8), tall: 44 });
+    t.win.pop({ kind: 'logins', rows, x: t.win.left() + (a ? Math.round(a[0] * z) : 60), y: t.win.top + (a ? Math.round(a[1] * z) + 4 : 8), tall: 44 });
     t.win.popTab = t;
   }
   away(t) { if (t.win.popKind === 'logins') t.win.pop(null, t); }
   tell(t, m) { try { if (t.field && t.field.frame.url === t.field.url) t.field.frame.send('frame:form', JSON.stringify(m)); } catch {} }
   /** The user picked one in the box below the field. */
-  pick(t, id) {
+  async pick(t, id) {
     this.away(t);
     if (!t.field) return;
     if (id === 'new') return this.suggest(t);
     const l = this.b.vault.for(t.field.url).find(l => l.id === id);
+    if (l && this.b.store.set.lockFill && !await this.b.unlock(t.win)) return;
     if (l) this.tell(t, { t: 'fill', user: l.user, pass: l.pass });
     t.wc?.focus();
   }

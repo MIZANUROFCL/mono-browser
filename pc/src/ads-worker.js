@@ -18,17 +18,13 @@ function sift(text) {
 module.exports = { sift };
 
 if (parentPort) {
-  const { dir, spare, names, rules, out } = workerData, texts = [], bad = [];
+  const { dir, spare, names, rules, out } = workerData, texts = [];
   const read = n => { for (const d of [dir, spare]) try { return fs.readFileSync(path.join(d, n), 'utf8'); } catch {} return ''; };
-  for (const n of names) {
-    const t = read(n + '.txt');
-    if (n === 'urlhaus') { for (const m of t.matchAll(/^\|\|([\w.-]+)\^?$/gm)) bad.push(m[1].toLowerCase()); } else texts.push(sift(t));
-  }
+  for (const n of names) texts.push(sift(read(n + '.txt')));
   const engine = FiltersEngine.parse(texts.join('\n') + '\n' + rules, { loadExtendedSelectors: true, enableMutationObserver: true, integrityCheck: true });
   const res = read('resources.json');
   if (res) engine.updateResources(res, String(res.length));
   fs.writeFileSync(out + '.new', engine.serialize());
   fs.renameSync(out + '.new', out);
-  fs.writeFileSync(out + '.hosts', bad.join('\n'));
   parentPort.postMessage('done');
 }

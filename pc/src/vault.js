@@ -33,6 +33,7 @@ class Vault {
     return !l;
   }
   remove(id) { this.load(); this.all = this.all.filter(l => l.id !== id); this.save(); }
+  clear() { this.all = []; this.loaded = true; this.broken = false; fs.rmSync(this.file, { force: true }); }
   static make() {
     const c = require('crypto'), sets = ['abcdefghijkmnpqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '-_.!@#%*'], all = sets.join('');
     const p = [...sets.map(s => s[c.randomInt(s.length)]), ...Array.from({ length: 14 }, () => all[c.randomInt(all.length)])];

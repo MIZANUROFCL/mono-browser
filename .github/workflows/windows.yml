@@ -4,6 +4,10 @@ on:
   push:
     paths: ['pc/**', 'vpn/**', '.github/workflows/windows.yml']
   workflow_dispatch:
+  # From engine.yml, with a newer Electron.
+  workflow_call:
+    inputs:
+      newer: { type: boolean, default: false }
 permissions:
   contents: read
 jobs:
@@ -25,6 +29,8 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-go@v5
         with: { go-version-file: vpn/go.mod, cache-dependency-path: vpn/go.sum }
+      - run: node engine.cjs && npm install --package-lock-only --ignore-scripts && mkdir -p ../changed && cp package.json package-lock.json ../changed/
+        if: ${{ inputs.newer }}
       - run: npm ci && npm install --no-save playwright@1.63.0
       - run: node prep.js --lists windows/amd64
       - run: npx electron-builder --win nsis portable --x64 --publish never
@@ -33,6 +39,9 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 4
       - run: node test/privacy-test.cjs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+      - run: node test/more-test.cjs
         if: ${{ !cancelled() }}
         timeout-minutes: 4
       - run: node test/vpn-test.cjs
@@ -50,3 +59,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: mono-windows, path: pc/dist/*.exe }
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.newer }}
+        with: { name: changed, path: changed }

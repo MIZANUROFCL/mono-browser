@@ -96,6 +96,11 @@ func (t *tunnel) handle(c net.Conn) {
 		io.WriteString(c, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"mono\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}
+	// A computer's browser says the word once before anything else, as some of its requests cannot be asked for it.
+	if t.token != "" && strings.HasPrefix(lines[0], "GET http://mono.invalid/ ") {
+		io.WriteString(c, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+		return
+	}
 	connect := first[0] == "CONNECT"
 	target := first[1]
 	path := ""

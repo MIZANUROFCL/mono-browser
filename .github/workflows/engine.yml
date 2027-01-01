@@ -1,0 +1,60 @@
+# Keeps Chromium up to date. Each day it looks for a newer Electron. If there is one, the whole Windows version is built and
+# tested with it; only when all of that is right does the new version number go into the repository, and an issue tells
+# that the files are ready. Nothing is released from here: a person does that.
+name: Engine
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['pc/engine.cjs', '.github/workflows/engine.yml']
+permissions:
+  contents: read
+concurrency: engine
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      found: ${{ steps.look.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: look
+        working-directory: pc
+        run: |
+          found=$(node engine.cjs)
+          echo "Newer: ${found:-none}"
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+  build:
+    needs: look
+    if: ${{ needs.look.outputs.found != '' && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/windows.yml
+    with: { newer: true }
+  keep:
+    needs: [look, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: changed, path: changed }
+      - uses: actions/download-artifact@v4
+        with: { name: mono-windows, path: files }
+      - run: |
+          cp changed/package.json changed/package-lock.json pc/ && rm -r changed
+          version=$(jq -r .version pc/package.json) electron=$(jq -r .devDependencies.electron pc/package.json)
+          git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pc/package.json pc/package-lock.json && git commit -m "Mono for Windows $version with Electron $electron" && git push
+          { echo "Electron $electron brings a newer Chromium. All tests on Windows are right."
+            echo; echo "1. Download **mono-windows** at the bottom of $RUN and unpack it."
+            echo "2. Make a release with the tag \`pc-$version\`, add both files, and take the tick off **Set as the latest release** (the app for the phone looks there)."
+            echo; echo '```'; (cd files && sha256sum *.exe); echo '```'; } > note.md
+          gh issue create --title "Mono $version for Windows is ready to be released" --body-file note.md

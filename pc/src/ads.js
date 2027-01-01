@@ -16,19 +16,25 @@ class Ads {
     this.store = store; this.spare = spare; this.fetch = fetch;
     this.dir = path.join(store.dir, 'lists'); this.file = path.join(store.dir, 'engine.bin');
     fs.mkdirSync(this.dir, { recursive: true });
-    this.engine = null; this.bad = new Set(); this.running = null; this.busy = false;
+    this.engine = null; this.bad = new Set(); this.phish = new Set(); this.running = null; this.busy = false;
   }
-  names() { const g = this.store.set.adGroups; return LISTS.filter(l => g[l[0]]).map(l => l[1]); }
+  names() { const g = this.store.set.adGroups; return LISTS.filter(l => g[l[0]] && !LISTS.HOSTS[l[1]]).map(l => l[1]); }
+  /** Reads the lists of sites which are not to be opened. */
+  hosts() {
+    const g = this.store.set.adGroups, out = { danger: new Set(), phishing: new Set() };
+    for (const [n, k] of Object.entries(LISTS.HOSTS)) if (g[k]) for (const d of [this.dir, this.spare]) { let t; try { t = fs.readFileSync(path.join(d, n + '.txt'), 'utf8'); } catch { continue; } for (const m of t.matchAll(/^\|\|([\w.-]+)\^?\r?$/gm)) out[k].add(m[1].toLowerCase()); break; }
+    this.bad = out.danger; this.phish = out.phishing;
+  }
   /** What the engine on disk was made from. */
-  mark() { return crypto.createHash('sha256').update(JSON.stringify([this.names(), this.store.set.adRules, this.spare, 1])).digest('hex'); }
+  mark() { return crypto.createHash('sha256').update(JSON.stringify([this.names(), this.store.set.adRules, this.spare, 2])).digest('hex'); }
   load() {
     try {
       this.engine = FiltersEngine.deserialize(new Uint8Array(fs.readFileSync(this.file)));
-      this.bad = new Set(fs.readFileSync(this.file + '.hosts', 'utf8').split('\n').filter(Boolean));
       return true;
     } catch { this.engine = null; return false; }
   }
   async start() {
+    this.hosts();
     const had = this.load();
     let mark = ''; try { mark = fs.readFileSync(this.file + '.mark', 'utf8'); } catch {}
     if (!had || mark !== this.mark()) await this.build();
@@ -52,7 +58,9 @@ class Ads {
   updated() { let t = 0; try { t = fs.statSync(path.join(this.dir, 'easylist.txt')).mtimeMs; } catch {} return t; }
   /** Fetches the lists again when they are old. Says how many came. */
   async update(force) {
-    if (this.busy || !force && Date.now() - this.updated() < 3 * DAY) return 0;
+    const old = n => { try { return Date.now() - fs.statSync(path.join(this.dir, n + '.txt')).mtimeMs; } catch { return Infinity; } };
+    const all = force || Date.now() - this.updated() >= 3 * DAY, want = LISTS.filter(l => this.store.set.adGroups[l[0]] && (all || LISTS.HOSTS[l[1]] && old(l[1]) > DAY / 2));
+    if (this.busy || !want.length) return 0;
     this.busy = true;
     let n = 0;
     const get = async (name, url) => {
@@ -65,17 +73,18 @@ class Ads {
         fs.writeFileSync(f + '.new', t); fs.renameSync(f + '.new', f); n++;
       } catch {}
     };
-    try { await Promise.all([...LISTS.filter(l => this.store.set.adGroups[l[0]]).map(l => get(l[1] + '.txt', l[2])), get('resources.json', LISTS.RESOURCES)]); if (n) await this.build(); } finally { this.busy = false; }
+    try { await Promise.all([...want.map(l => get(l[1] + '.txt', l[2])), all && get('resources.json', LISTS.RESOURCES)]); this.hosts(); if (n && all) await this.build(); } finally { this.busy = false; }
     return n;
   }
 
   /** Whether ads are to be blocked on the page. */
   on(page) { return this.store.set.adblock && this.store.site(urls.site(page)).ads !== false; }
-  dangerous(url) { if (!this.store.set.adGroups.danger || !this.store.set.adblock) return false; let h = urls.host(url); while (h.includes('.')) { if (this.bad.has(h)) return true; h = h.slice(h.indexOf('.') + 1); } return false; }
+  /** 'danger', 'phishing', or null. This holds with ad blocking off, too. */
+  dangerous(url) { for (let h = urls.host(url); h.includes('.'); h = h.slice(h.indexOf('.') + 1)) { if (this.bad.has(h)) return 'danger'; if (this.phish.has(h)) return 'phishing'; } return null; }
   /** What to do with a request: null, 'stop', or an address to go to instead. */
   check(url, type, page) {
     if (!this.engine || type === 'mainFrame' || !this.on(page)) return null;
-    if (this.bad.size && this.dangerous(url)) return 'stop';
+    if (this.dangerous(url))  return 'stop';
     const { match, redirect } = this.engine.match(Request.fromRawDetails({ url, sourceUrl: page, type: TYPES[type] || 'other' }));
     return redirect ? redirect.dataUrl : match ? 'stop' : null;
   }
