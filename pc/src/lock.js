@@ -7,24 +7,26 @@ const { spawn } = require('child_process');
  */
 class Lock {
   /** [helper] is the program from vpn/, which can ask Windows; [set] the settings. */
-  constructor(dir, safe, helper, set) { this.file = path.join(dir, 'lock.bin'); this.safe = safe; this.helper = helper; this.set = set; this.until = 0; this.o = null; this.broken = false;
-    if (fs.existsSync(this.file)) try { this.o = JSON.parse(safe.decryptString(fs.readFileSync(this.file))); } catch { this.broken = true; } }
+  constructor(dir, safe, helper, set) { this.file = path.join(dir, 'lock.bin'); this.safe = safe; this.helper = helper; this.set = set; this.until = 0; this.o = null; this.broken = false; }
+  async load() { if (fs.existsSync(this.file)) try { this.o = JSON.parse(await this.safe.read(this.file)); } catch { this.broken = true; } return this; }
   /** A lock which cannot be read stays shut. */
   get on() { return !!this.o || this.broken; }
   get open() { return !this.on || Date.now() < this.until; }
   get hello() { return !!this.o?.hello; }
   shut() { this.until = 0; }
   opened() { this.until = Date.now() + Math.max(this.set().lockAfter * 60000, 5000); }
-  save() { if (!this.o) { fs.rmSync(this.file, { force: true }); return; } fs.writeFileSync(this.file + '.new', this.safe.encryptString(JSON.stringify(this.o)), { mode: 0o600 }); fs.renameSync(this.file + '.new', this.file); }
+  save() { return this.o ? this.safe.write(this.file, JSON.stringify(this.o)) : this.safe.remove(this.file); }
   static hash(pin, salt) { return new Promise((f, no) => crypto.scrypt(pin.normalize('NFKC'), salt, 32, { N: 1 << 15, r: 8, maxmem: 64 << 20 }, (e, k) => e ? no(e) : f(k))); }
   static good(pin) { return typeof pin === 'string' && pin.length >= 4 && pin.length <= 64; }
   async put(pin) {
-    if (!Lock.good(pin) || !this.safe.isEncryptionAvailable()) return false;
-    const salt = crypto.randomBytes(16);
-    this.o = { salt: salt.toString('hex'), hash: (await Lock.hash(pin, salt)).toString('hex'), wrong: 0, wait: 0, hello: this.hello }; this.broken = false; this.save(); this.opened(); return true;
+    if (!Lock.good(pin) || !await this.safe.able()) return false;
+    const salt = crypto.randomBytes(16), old = [this.o, this.broken];
+    this.o = { salt: salt.toString('hex'), hash: (await Lock.hash(pin, salt)).toString('hex'), wrong: 0, wait: 0, hello: this.hello }; this.broken = false;
+    try { await this.save(); } catch { [this.o, this.broken] = old; return false; }
+    this.opened(); return true;
   }
-  off() { this.o = null; this.broken = false; this.save(); }
-  setHello(on) { if (this.o) { this.o.hello = !!on; this.save(); } }
+  off() { this.o = null; this.broken = false; return this.save(); }
+  async setHello(on) { if (this.o) { this.o.hello = !!on; await this.save(); } }
   /** 0, or how many seconds nothing may be tried. */
   get wait() { return Math.max(0, Math.ceil(((this.o?.wait || 0) - Date.now()) / 1000)); }
   /** 'yes', 'no' or 'wait'. After five wrong ones each further one costs more time, also after a new start. */
@@ -34,8 +36,8 @@ class Lock {
     this.trying = true;
     try {
       const o = this.o, k = await Lock.hash(pin, Buffer.from(o.salt, 'hex'));
-      if (crypto.timingSafeEqual(k, Buffer.from(o.hash, 'hex'))) { if (o.wrong) { o.wrong = o.wait = 0; this.save(); } this.opened(); return 'yes'; }
-      o.wrong++; if (o.wrong >= 5) o.wait = Date.now() + Math.min(3600, 30 * 2 ** (o.wrong - 5)) * 1000; this.save(); return o.wait ? 'wait' : 'no';
+      if (crypto.timingSafeEqual(k, Buffer.from(o.hash, 'hex'))) { if (o.wrong) { o.wrong = o.wait = 0; await this.save(); } this.opened(); return 'yes'; }
+      o.wrong++; if (o.wrong >= 5) o.wait = Date.now() + Math.min(3600, 30 * 2 ** (o.wrong - 5)) * 1000; await this.save(); return o.wait ? 'wait' : 'no';
     } finally { this.trying = false; }
   }
   /** What Windows says: 'yes', 'no', or 'none' when this computer has no Windows Hello. */

@@ -7,7 +7,7 @@ const DEFAULTS = {
   // Search
   engine: 'Google', customEngines: [], suggestions: true, quickSearch: true, translateTo: '',
   // Browsing
-  restoreTabs: true, homeUrl: '', blockPopups: true, askWhere: false, downloadFolder: '', sleepTabs: 30, zoom: 100, spellcheck: true, noAutoplay: false, askClose: false, forceDark: false, parts: 4,
+  restoreTabs: true, homeUrl: '', blockPopups: true, askWhere: false, downloadFolder: '', sleepTabs: 30, sleepLow: true, light: 'auto', zoom: 100, spellcheck: true, noAutoplay: false, askClose: false, forceDark: false, parts: 4,
   // Tabs
   tabGroups: true, sideTabs: false, sideSmall: false, sideWidth: 220,
   // Privacy
@@ -25,7 +25,7 @@ const DEFAULTS = {
   bounds: null, maximized: false,
 };
 /** Not in a backup: what belongs to this computer alone. */
-const OWN = ['vpnOn', 'vpnServer', 'bounds', 'maximized', 'updateAt', 'updateHushed', 'blockedTotal', 'downloadFolder', 'lockAfter', 'lockFill'];
+const OWN = ['vpnOn', 'vpnServer', 'bounds', 'maximized', 'updateAt', 'updateHushed', 'blockedTotal', 'downloadFolder', 'lockAfter', 'lockFill', 'light'];
 const same = (a, b) => Array.isArray(a) ? Array.isArray(b) : a === null || typeof a === typeof b && !Array.isArray(b) && b !== null;
 
 /** One JSON file, kept in memory and written a moment after the last change. Written aside first, so that a power cut leaves the old one whole. */

@@ -1,6 +1,6 @@
 'use strict';
 // Turns the filter lists into one engine. That takes seconds, so it is done beside the browser and not in it.
-const { parentPort, workerData } = require('worker_threads'), fs = require('fs'), path = require('path');
+const { parentPort, workerData } = require('worker_threads'), os = require('os'), fs = require('fs'), path = require('path');
 const { FiltersEngine } = require('@ghostery/adblocker');
 
 /** Lines which are meant for Chromium: lists mark what is for one browser only with "!#if". */
@@ -15,16 +15,21 @@ function sift(text) {
   }
   return out.join('\n');
 }
-module.exports = { sift };
 
-if (parentPort) {
-  const { dir, spare, names, rules, out } = workerData, texts = [];
-  const read = n => { for (const d of [dir, spare]) try { return fs.readFileSync(path.join(d, n), 'utf8'); } catch {} return ''; };
+function make({ dir, spare, names, rules, out }) {
+  const texts = [], read = n => { for (const d of [dir, spare]) try { return fs.readFileSync(path.join(d, n), 'utf8'); } catch {} return ''; };
   for (const n of names) texts.push(sift(read(n + '.txt')));
   const engine = FiltersEngine.parse(texts.join('\n') + '\n' + rules, { loadExtendedSelectors: true, enableMutationObserver: true, integrityCheck: true });
   const res = read('resources.json');
   if (res) engine.updateResources(res, String(res.length));
   fs.writeFileSync(out + '.new', engine.serialize());
   fs.renameSync(out + '.new', out);
-  parentPort.postMessage('done');
 }
+module.exports = { sift, make };
+
+if (parentPort) { make(workerData); parentPort.postMessage('done'); }
+// In a process of Electron, which waits behind everything else the computer does.
+else if (process.parentPort) process.parentPort.once('message', e => {
+  try { os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
+  try { make(e.data); process.parentPort.postMessage('done'); setTimeout(() => process.exit(), 50); } catch { process.exit(1); }
+});

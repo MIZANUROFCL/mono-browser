@@ -20,13 +20,17 @@ const SETTINGS = [
     ['tabGroups', 'Tab groups', 'Right-click a tab to put it into one', 'on'],
     ['restoreTabs', 'Open the last tabs again', 'When Mono starts', 'on'],
     ['homeUrl', 'Home button opens', 'Empty for the search page', 'text'],
-    ['sleepTabs', 'Put tabs to sleep', 'Tabs you do not use give their memory back', 'num', { 0: 'Never', 5: 'After 5 minutes', 15: 'After 15 minutes', 30: 'After 30 minutes', 60: 'After an hour' }],
     ['blockPopups', 'Block pop-ups', '', 'on'],
     ['noAutoplay', 'No playing by itself', 'Videos and sound wait for a click. For newly opened tabs', 'on'],
     ['zoom', 'Page size', 'Sites can have their own', 'num', { 75: '75%', 80: '80%', 90: '90%', 100: '100%', 110: '110%', 125: '125%', 150: '150%', 175: '175%', 200: '200%' }],
     ['spellcheck', 'Check spelling', '', 'on'],
     ['translateTo', 'Translate pages to', '', 'pick', { '': 'Language of Windows', bn: 'বাংলা', en: 'English', hi: 'हिन्दी', ar: 'العربية', es: 'Español', fr: 'Français', de: 'Deutsch', id: 'Indonesia', ja: '日本語', ko: '한국어', pt: 'Português', ru: 'Русский', tr: 'Türkçe', ur: 'اردو', 'zh-CN': '中文' }],
     ['askClose', 'Ask before closing many tabs', '', 'on'],
+  ]],
+  ['Memory', [
+    ['light', 'Light mode', 'For computers with little memory: no animations, and unused tabs sleep after 5 minutes', 'pick', { auto: 'With 4 GB or less', on: 'On', off: 'Off' }],
+    ['sleepTabs', 'Put tabs to sleep', 'Tabs you do not use give their memory back', 'num', { 0: 'Never', 5: 'After 5 minutes', 15: 'After 15 minutes', 30: 'After 30 minutes', 60: 'After an hour' }],
+    ['sleepLow', 'Sleep when memory runs low', 'The tab unused for longest goes first', 'on'],
   ]],
   ['Ad blocking', [
     ['adblock', 'Block ads', '', 'on'],

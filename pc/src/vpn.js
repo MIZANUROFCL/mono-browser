@@ -35,13 +35,13 @@ class Vpn {
   }
   file(n) { return path.join(this.dir, n + '.wg'); }
   servers() { return fs.readdirSync(this.dir).filter(f => f.endsWith('.wg')).map(f => f.slice(0, -3)).sort((a, b) => a.localeCompare(b)); }
-  read(n) { return this.safe.decryptString(fs.readFileSync(this.file(n))); }
-  add(name, text) {
+  read(n) { return this.safe.read(this.file(n)); }
+  async add(name, text) {
     readWireguard(text);
-    if (!this.safe.isEncryptionAvailable()) throw new Error('No key store');
+    if (!await this.safe.able()) throw new Error('No key store');
     const base = urls.fileName(path.basename(name).replace(/\.txt$/i, '').replace(/\.conf$/i, '')).slice(0, 40) || 'WireGuard';
-    let n = base; for (let i = 2; fs.existsSync(this.file(n)); i++) n = `${base} ${i}`;
-    fs.writeFileSync(this.file(n), this.safe.encryptString(text), { mode: 0o600 });
+    let n = base; for (let i = 2; fs.existsSync(this.file(n)) || this.safe.going.has(this.file(n)); i++) n = `${base} ${i}`;
+    await this.safe.write(this.file(n), text);
     if (!this.servers().includes(this.store.set.vpnServer)) this.store.put('vpnServer', n);
     this.changed();
     return n;
@@ -71,7 +71,7 @@ class Vpn {
     for (let i = 0; i < first.length && !won && mine === this.turn; i += 6) {
       const some = first.slice(i, i + 6).map(n => new Tunnel(this.helper, n));
       this.trying = some;
-      won = await Promise.any(some.map(async t => { await t.open(this.read(t.name)); if (!await t.answers(8000)) throw new Error('silent'); return t; })).catch(() => null);
+      won = await Promise.any(some.map(async t => { await t.open(await this.read(t.name)); if (!await t.answers(8000)) throw new Error('silent'); return t; })).catch(() => null);
       for (const t of some) if (t !== won) t.close();
     }
     this.trying = null;

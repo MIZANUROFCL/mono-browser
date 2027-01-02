@@ -402,7 +402,7 @@ function clearData() {
 // ---- What the browser tells ----
 mono.on('state', s => {
   const fresh = !S; S = s;
-  html.className = [s.dark && 'dark', s.private && 'private', s.settings.greyIcons && 'grey', !s.settings.motion && 'still'].filter(Boolean).join(' ');
+  html.className = [s.dark && 'dark', s.private && 'private', s.settings.greyIcons && 'grey', (!s.settings.motion || s.light) && 'still'].filter(Boolean).join(' ');
   const a = ACCENTS[s.settings.accent]; html.style.setProperty('--accent', a ? (s.dark || s.private ? `color-mix(in srgb,${a},white 35%)` : a) : 'var(--text)');
   tabs(); bar(); notes(); content();
   if (fresh) call('height', $('#head').offsetHeight);

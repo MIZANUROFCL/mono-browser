@@ -34,6 +34,10 @@ const args = process.argv.slice(2);
       try { execFileSync('curl', ['-fsSL', '-m', '60', '--retry', '2', '-o', path.join(to, name), url]); } catch { console.error('Not fetched: ' + name); process.exitCode = 1; }
     }
     fs.copyFileSync(path.join(here, '../filters/mono.txt'), path.join(to, 'mono.txt'));
+    // The engine of these lists, so that the first start need not make it.
+    const { Ads } = require('./src/ads'), { DEFAULTS } = require('./src/store'), choice = Ads.prototype.choice.call({ store: { set: DEFAULTS }, names: Ads.prototype.names });
+    require('./src/ads-worker').make({ dir: to, spare: to, names: JSON.parse(choice)[0], rules: '', out: path.join(to, 'engine.bin') });
+    fs.writeFileSync(path.join(to, 'engine.json'), JSON.stringify({ choice, made: Date.now() }));
   }
   for (const t of args.filter(a => a.includes('/'))) {
     const [os, arch] = t.split('/');

@@ -4,21 +4,26 @@ on:
   push:
     paths: ['pc/**', 'vpn/**', '.github/workflows/windows.yml']
   workflow_dispatch:
+    inputs:
+      electron: { type: string, default: '', description: 'A version of Electron to try, such as 46.0.0-beta.9' }
   # From engine.yml, with a newer Electron.
   workflow_call:
     inputs:
-      newer: { type: boolean, default: false }
+      newer: { type: string, default: '' } # What engine.cjs is told; with nothing it is not asked
+      tag: { type: string, default: '' } # After the names of the files kept
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: pc
         shell: bash
     env:
+      NEWER: ${{ inputs.newer || (inputs.electron && format('--to {0}', inputs.electron)) || '' }}
+      TAG: ${{ inputs.tag || (inputs.electron && '-try') || '' }}
       SHOTS: ${{ github.workspace }}/shots
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
     steps:
@@ -29,11 +34,16 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-go@v5
         with: { go-version-file: vpn/go.mod, cache-dependency-path: vpn/go.sum }
-      - run: node engine.cjs && npm install --package-lock-only --ignore-scripts && mkdir -p ../changed && cp package.json package-lock.json ../changed/
-        if: ${{ inputs.newer }}
+      # What was saved with the Electron of now must be there with the newer one.
+      - run: npm ci && npm install --no-save playwright@1.63.0 && node prep.js --lists windows/amd64 && node test/carry.cjs make ../carried
+        if: ${{ env.NEWER }}
+      - run: node engine.cjs $NEWER && npm install --package-lock-only --ignore-scripts && mkdir -p ../changed && cp package.json package-lock.json ../changed/
+        if: ${{ env.NEWER }}
       - run: npm ci && npm install --no-save playwright@1.63.0
       - run: node prep.js --lists windows/amd64
       - run: npx electron-builder --win nsis portable --x64 --publish never
+      - run: node test/carry.cjs check ../carried
+        if: ${{ env.NEWER }}
       - run: node test/unit.cjs
       - run: node test/browse-test.cjs
         if: ${{ !cancelled() }}
@@ -42,6 +52,9 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 4
       - run: node test/more-test.cjs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+      - run: node test/light-test.cjs
         if: ${{ !cancelled() }}
         timeout-minutes: 4
       - run: node test/vpn-test.cjs
@@ -55,10 +68,10 @@ jobs:
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: shots, path: shots }
+        with: { name: 'shots${{ env.TAG }}', path: shots }
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: mono-windows, path: pc/dist/*.exe }
+        with: { name: 'mono-windows${{ env.TAG }}', path: pc/dist/*.exe }
       - uses: actions/upload-artifact@v4
-        if: ${{ inputs.newer }}
-        with: { name: changed, path: changed }
+        if: ${{ env.NEWER }}
+        with: { name: 'changed${{ env.TAG }}', path: changed }

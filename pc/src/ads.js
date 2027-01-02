@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const { Worker } = require('worker_threads');
+const { Worker } = require('worker_threads'), { utilityProcess } = require('electron');
 const { FiltersEngine, Request } = require('@ghostery/adblocker');
 const { parse } = require('tldts-experimental');
 const LISTS = require('./ads-lists'), urls = require('./urls');
@@ -27,35 +27,43 @@ class Ads {
   }
   /** What the engine on disk was made from. */
   mark() { return crypto.createHash('sha256').update(JSON.stringify([this.names(), this.store.set.adRules, this.spare, 2])).digest('hex'); }
-  load() {
+  /** The engine the app came with, { choice, made }. It is for those who have not changed the choice of lists and have none of their own yet. */
+  get shipped() { if (this.ship === undefined) try { this.ship = JSON.parse(fs.readFileSync(path.join(this.spare, 'engine.json'), 'utf8')); } catch { this.ship = null; } return this.ship; }
+  choice() { return JSON.stringify([this.names(), this.store.set.adRules]); }
+  load(file = this.file) {
     try {
-      this.engine = FiltersEngine.deserialize(new Uint8Array(fs.readFileSync(this.file)));
+      this.engine = FiltersEngine.deserialize(fs.readFileSync(file));
       return true;
     } catch { this.engine = null; return false; }
   }
   async start() {
     this.hosts();
+    if (!fs.existsSync(path.join(this.dir, 'easylist.txt')) && this.shipped?.choice === this.choice() && this.load(path.join(this.spare, 'engine.bin'))) return;
     const had = this.load();
     let mark = ''; try { mark = fs.readFileSync(this.file + '.mark', 'utf8'); } catch {}
     if (!had || mark !== this.mark()) await this.build();
+  }
+  /** Making an engine takes half a gigabyte for some seconds. In a process of its own, all of it is given back at the end. */
+  make(data, heard, gone) {
+    const file = path.join(__dirname, 'ads-worker.js');
+    if (!utilityProcess) { const w = new Worker(file, { workerData: data }); w.on('message', heard); w.on('error', e => console.error('Filter lists:', e.message)); w.on('exit', gone); return; }
+    const p = utilityProcess.fork(file, [], { serviceName: 'Filter lists', stdio: 'ignore' }); p.on('message', heard); p.once('exit', gone); p.postMessage(data);
   }
   /** Again from the lists. Asked for while at it, it goes once more at the end. */
   build() {
     if (this.running) { this.again = true; return this.running; }
     const mark = this.mark();
     return this.running = new Promise(done => {
-      const w = new Worker(path.join(__dirname, 'ads-worker.js'), { workerData: { dir: this.dir, spare: this.spare, names: this.names(), rules: this.store.set.adRules, out: this.file } });
       let ok = false;
-      w.on('message', () => { ok = true; });
-      w.on('error', e => console.error('Filter lists:', e.message));
-      w.on('exit', () => {
+      this.make({ dir: this.dir, spare: this.spare, names: this.names(), rules: this.store.set.adRules, out: this.file }, () => { ok = true; }, () => {
         if (ok) { this.load(); try { fs.writeFileSync(this.file + '.mark', mark); } catch {} }
         this.running = null;
         if (this.again) { this.again = false; this.build().then(done); } else done(ok);
       });
     });
   }
-  updated() { let t = 0; try { t = fs.statSync(path.join(this.dir, 'easylist.txt')).mtimeMs; } catch {} return t; }
+  /** When the lists in use are from. */
+  updated() { let t = this.shipped?.made || 0; try { t = fs.statSync(path.join(this.dir, 'easylist.txt')).mtimeMs; } catch {} return t; }
   /** Fetches the lists again when they are old. Says how many came. */
   async update(force) {
     const old = n => { try { return Date.now() - fs.statSync(path.join(this.dir, n + '.txt')).mtimeMs; } catch { return Infinity; } };

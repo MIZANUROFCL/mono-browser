@@ -21,7 +21,6 @@ async function start(port, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mono-tes
   a.ui = await until(() => app.windows().find(w => w.url().includes('ui/index')), 30000); a.ui.on('pageerror', e => { ok(false, 'error in the interface', e.message); });
   a.ui.on('console', m => { if (m.type() === 'error') console.log('  ui:', m.text().slice(0, 300)); });
   await a.ui.waitForFunction(() => typeof S !== 'undefined' && S);
-  await app.evaluate(({ safeStorage }) => safeStorage.setUsePlainTextEncryption?.(true));
   a.state = () => a.ui.evaluate(() => S);
   a.call = (...x) => a.ui.evaluate(x => mono.call(...x), x);
   a.go = async u => { await a.call('go', u); await until(async () => { const s = await a.state(); return !s.loading && !s.page; }); await sleep(120); };

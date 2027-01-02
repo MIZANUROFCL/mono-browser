@@ -24,37 +24,64 @@ jobs:
       - id: look
         working-directory: pc
         run: |
-          found=$(node engine.cjs)
-          echo "Newer: ${found:-none}"
-          echo "found=$found" >> "$GITHUB_OUTPUT"
+          cp package.json ..
+          found=$(node engine.cjs); cp ../package.json .; same=$(node engine.cjs --same)
+          [ "$same" = "$found" ] && same=
+          echo "Newer: ${found:-none}; if that fails: ${same:-none}"
+          echo "found=$found" >> "$GITHUB_OUTPUT"; echo "same=$same" >> "$GITHUB_OUTPUT"
   build:
     needs: look
     if: ${{ needs.look.outputs.found != '' && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/windows.yml
-    with: { newer: true }
-  keep:
+    with: { newer: '--any' }
+  # Mono does not work with the next line of Electron yet: then at least what was mended in its own.
+  again:
     needs: [look, build]
+    if: ${{ !cancelled() && needs.build.result == 'failure' && needs.look.outputs.same != '' }}
+    uses: ./.github/workflows/windows.yml
+    with: { newer: '--same', tag: '-same' }
+  # Tells it once for each version.
+  trouble:
+    needs: [look, build]
+    if: ${{ !cancelled() && needs.build.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FOUND: ${{ needs.look.outputs.found }}
+    steps:
+      - run: |
+          title="Mono does not work with Electron $(jq -r .electron <<< "$FOUND") yet"
+          gh issue list --state all --limit 200 --json title --jq '.[].title' | grep -qxF "$title" ||
+            gh issue create --title "$title" --body "A test failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+  keep:
+    needs: [build, again]
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.again.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
       issues: write
     env:
+      TAG: ${{ needs.build.result != 'success' && '-same' || '' }}
       GH_TOKEN: ${{ github.token }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: changed, path: changed }
+        with: { name: 'changed${{ env.TAG }}', path: changed }
       - uses: actions/download-artifact@v4
-        with: { name: mono-windows, path: files }
+        with: { name: 'mono-windows${{ env.TAG }}', path: files }
       - run: |
           cp changed/package.json changed/package-lock.json pc/ && rm -r changed
           version=$(jq -r .version pc/package.json) electron=$(jq -r .devDependencies.electron pc/package.json)
           git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add pc/package.json pc/package-lock.json && git commit -m "Mono for Windows $version with Electron $electron" && git push
           { echo "Electron $electron brings a newer Chromium. All tests on Windows are right."
-            echo; echo "1. Download **mono-windows** at the bottom of $RUN and unpack it."
+            echo; echo "1. Download **mono-windows$TAG** at the bottom of $RUN and unpack it."
             echo "2. Make a release with the tag \`pc-$version\`, add both files, and take the tick off **Set as the latest release** (the app for the phone looks there)."
             echo; echo '```'; (cd files && sha256sum *.exe); echo '```'; } > note.md
           gh issue create --title "Mono $version for Windows is ready to be released" --body-file note.md

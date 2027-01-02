@@ -1,8 +1,8 @@
 'use strict';
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const os = require('os'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { app, session, ipcMain, dialog, shell, clipboard, nativeTheme, safeStorage, powerMonitor, desktopCapturer, Menu, net } = require('electron');
 const { Store, DEFAULTS, OWN } = require('./store'), { Ads } = require('./ads'), { Net } = require('./sessions'), { Win } = require('./window'), { Tab, PAGES } = require('./tab');
-const { Downloads } = require('./downloads'), { Vault } = require('./vault'), { Vpn } = require('./vpn'), { Forms } = require('./forms'), { Lock } = require('./lock'), others = require('./others');
+const { Downloads } = require('./downloads'), { Vault } = require('./vault'), { Vpn } = require('./vpn'), { Forms } = require('./forms'), { Lock } = require('./lock'), { Safe } = require('./safe'), others = require('./others');
 const urls = require('./urls'), formats = require('./formats'), updates = require('./updates'), menus = require('./menus');
 
 const ENGINES = { Google: 'https://www.google.com/search?q=%s', DuckDuckGo: 'https://duckduckgo.com/?q=%s', Bing: 'https://www.bing.com/search?q=%s', Brave: 'https://search.brave.com/search?q=%s', Startpage: 'https://www.startpage.com/sp/search?query=%s', Ecosia: 'https://www.ecosia.org/search?q=%s', Yandex: 'https://yandex.com/search/?text=%s' };
@@ -24,7 +24,7 @@ const b = {
     return {
       tabs: w.tabs.map(x => x.brief()), groups: s.tabGroups ? w.groups.map(g => ({ id: g.id, name: g.name, closed: g.closed, n: w.members(g).length })) : [], side: w.left(), lock: { on: this.lock.on, hello: this.lock.hello, able: this.helloAble }, active: t?.id || 0, page: t?.page || null, pageArg: t?.pageArg || '', error: t && !t.page ? t.error : null, url: t && !t.page ? t.url : '', host: t && !t.page ? urls.displayHost(t.url) : '', site, private: !!t?.private,
       loading: !!t?.loading && !t?.page, back: !!t?.canBack, forward: !!t?.canForward, zoom: t && !t.page ? Math.round(t.zoom * 100) : 100, zoomBase: s.zoom, blocked: t?.count || 0, adsHere: site ? this.store.site(site).ads !== false : true, shieldHere: site ? this.store.site(site).shield !== false : true, rules: site ? { ...this.store.site(urls.host(t.url)) } : {}, plain: urls.scheme(t?.url || '') === 'http', reader: !!t?.reader, asleep: !!t && !t.view,
-      bookmarked: !!(t && !t.page && this.store.bookmark(t.url)), question: t?.questions[0]?.q || null, find: null, full: w.base.isFullScreen(), maximized: w.base.isMaximized(), dark: this.dark(), settings: s, engines: [...Object.keys(ENGINES), ...s.customEngines.map(e => e.name)], quick: Object.keys(QUICK),
+      bookmarked: !!(t && !t.page && this.store.bookmark(t.url)), question: t?.questions[0]?.q || null, find: null, light: this.light(), full: w.base.isFullScreen(), maximized: w.base.isMaximized(), dark: this.dark(), settings: s, engines: [...Object.keys(ENGINES), ...s.customEngines.map(e => e.name)], quick: Object.keys(QUICK),
       vpn: { state: this.vpn.state, server: this.vpn.server, servers: this.vpn.servers() }, going: this.downloads.live.size, listsAt: this.ads.updated(), listsBusy: !!this.ads.running || this.ads.busy, update: this.update, updateGot: this.updateGot, version: app.getVersion(), chromium: process.versions.chrome, platform: process.platform, dangerHost: host, closed: this.closedTabs.length, defaultBrowser: this.isDefault,
     };
   },
@@ -92,7 +92,23 @@ const b = {
     }
     return true;
   },
-  rest() { const m = this.store.set.sleepTabs; if (m) this.eachTab(t => { if (t.view && t !== t.win.active && !t.page && !t.audible && !t.loading && !t.typed && !t.questions.length && !t.wc?.isDevToolsOpened() && Date.now() - t.seen > m * 60000) t.sleep(); }); },
+  /** Whether a tab which nobody has looked at for [ms] can be put to sleep without losing anything. */
+  idle(t, ms) { return t.view && t !== t.win.active && !t.page && !t.audible && !t.loading && !t.typed && !t.questions.length && !t.wc?.isDevToolsOpened() && Date.now() - t.seen > ms; },
+  rest() { const m = this.store.set.sleepTabs; if (m) this.eachTab(t => { if (this.idle(t, (this.light() ? Math.min(m, 5) : m) * 60000)) t.sleep(); }); },
+  memory() { return { free: os.freemem(), total: os.totalmem() }; },
+  /** Light mode. By itself it is on with 4 GB or less, of which Windows shows a little less than all. */
+  light() { const l = this.store.set.light; return l === 'on' || l !== 'off' && this.memory().total <= 4.2 * 2 ** 30; },
+  /** With little memory left in the computer, the tab unused for longest goes to sleep, then the next, until there is enough. */
+  async relieve() {
+    if (this.relieving) return; this.relieving = true;
+    try {
+      while (this.store.set.sleepLow) {
+        const { free, total } = this.memory(); if (free > Math.min(total * 0.12, 2 ** 30)) return;
+        let old = null; this.eachTab(t => { if (this.idle(t, 60000) && (!old || t.seen < old.seen)) old = t; }); if (!old) return;
+        old.sleep(); await new Promise(f => setTimeout(f, 2000)); // Windows needs a moment to take it back.
+      }
+    } finally { this.relieving = false; }
+  },
 
   // ---- The network ----
   proxy(ses) { const p = this.vpn.proxy, how = p ? { mode: 'fixed_servers', proxyRules: `http://${p}` } : { mode: 'system' }; const done = ses.setProxy(how).then(() => ses.closeAllConnections()).then(() => this.vpn.state === 'on' && this.vpn.proxy === p ? this.hello(ses) : null); this.routes.set(ses, done); return done; },
@@ -262,6 +278,7 @@ const b = {
     const s = this.store;
     if (k === 'parts' && ![1, 2, 4, 8, 16].includes(v)) return;
     if (['dns', 'theme'].includes(k) && !(k === 'dns' ? ['off', ...Object.keys(DNS)] : ['system', 'light', 'dark']).includes(v)) return;
+    if (k === 'light' && !['auto', 'on', 'off'].includes(v)) return;
     if (k === 'customEngines') v = v.filter(e => e && typeof e.name === 'string' && e.name && /^https?:\/\//.test(e.url)).map(e => ({ name: e.name.slice(0, 40), url: String(e.url) }));
     if (k === 'permits' || k === 'adGroups') v = { ...DEFAULTS[k], ...s.set[k], ...v };
     if (!s.put(k, v)) return;
@@ -383,7 +400,7 @@ const api = {
   },
   sites() { return Object.entries(b.store.set.sites).map(([host, r]) => ({ host, rules: r })); },
   dropSite(w, host) { delete b.store.set.sites[host]; b.store.files.settings.save(); b.all(); },
-  set(w, k, v) { if (k in DEFAULTS && !OWN.includes(k)) b.setting(k, v); else if (['updateHushed'].includes(k)) { b.store.put(k, v); b.all(); } },
+  set(w, k, v) { if (k === 'light' || k in DEFAULTS && !OWN.includes(k)) b.setting(k, v); else if (['updateHushed'].includes(k)) { b.store.put(k, v); b.all(); } },
   // Lists
   history(w, q) { return b.store.history(String(q || '')).map(h => ({ url: h.u, title: h.t || urls.displayHost(h.u), time: h.d, icon: b.store.icon(urls.host(h.u)) || '' })); },
   dropHistory(w, url, time) { b.store.forget(h => h.u === url && (!time || h.d === time)); },
@@ -404,36 +421,36 @@ const api = {
   downloads() { return b.downloads.list.map(d => ({ ...d, gone: d.state === 'done' && !fs.existsSync(d.path) })); },
   async download(w, id, what) { if (what === 'clear') return b.downloads.clear(); const r = b.downloads.act(id, what); if (r === 'gone') w.send('toast', 'The file is no longer there'); },
   // Passwords. They leave the vault one at a time, when asked for.
-  logins(w) { b.vault.load(); return { able: b.vault.able, broken: b.vault.broken, list: b.vault.all.map(l => ({ id: l.id, site: l.site, user: l.user })).sort((x, y) => x.site.localeCompare(y.site)) }; },
-  async login(w, id, what) { const l = b.vault.all.find(l => l.id === id); if (!l) return; if ((what === 'show' || what === 'copy') && !await b.unlock(w)) return null; if (what === 'show') return l.pass; if (what === 'copy') { clipboard.writeText(l.pass); setTimeout(() => { if (clipboard.readText() === l.pass) clipboard.clear(); }, 60000).unref(); w.send('toast', 'Password copied. It is cleared in a minute'); } if (what === 'user') { clipboard.writeText(l.user); w.send('toast', 'User name copied'); } if (what === 'remove') b.vault.remove(id); },
-  addLogin(w, url, user, pass) { const u = urls.asAddress(String(url)); if (!u || !urls.isWeb(u) || !pass) return false; b.vault.put(u, String(user), String(pass)); return true; },
+  async logins(w) { await b.vault.load(); return { able: await b.vault.able(), broken: b.vault.broken, list: b.vault.all.map(l => ({ id: l.id, site: l.site, user: l.user })).sort((x, y) => x.site.localeCompare(y.site)) }; },
+  async login(w, id, what) { await b.vault.load(); const l = b.vault.all.find(l => l.id === id); if (!l) return; if ((what === 'show' || what === 'copy') && !await b.unlock(w)) return null; if (what === 'show') return l.pass; if (what === 'copy') { clipboard.writeText(l.pass); setTimeout(() => { if (clipboard.readText() === l.pass) clipboard.clear(); }, 60000).unref(); w.send('toast', 'Password copied. It is cleared in a minute'); } if (what === 'user') { clipboard.writeText(l.user); w.send('toast', 'User name copied'); } if (what === 'remove') await b.vault.remove(id); },
+  async addLogin(w, url, user, pass) { const u = urls.asAddress(String(url)); if (!u || !urls.isWeb(u) || !pass) return false; await b.vault.put(u, String(user), String(pass)); return true; },
   async importLogins(w) {
     const t = await openText(w, 'Passwords', ['csv', 'txt']); if (t == null) return; const r = formats.readLogins(t); if (r.bad) return w.send('toast', 'No passwords found in this file');
-    let n = 0; for (const l of r.logins) if (b.vault.put(l.url, l.user, l.pass, true)) n++; b.vault.save(); w.send('toast', `${n} added${r.skipped ? `, ${r.skipped} without an address left out` : ''}`); return true;
+    let n = 0; for (const l of r.logins) if (await b.vault.put(l.url, l.user, l.pass, true)) n++; await b.vault.save(); w.send('toast', `${n} added${r.skipped ? `, ${r.skipped} without an address left out` : ''}`); return true;
   },
   /** All about the PIN. Whatever makes it weaker needs it first. */
   async lock(w, what, x) {
     const l = b.lock, say = () => { b.all(); return true; };
     if (what === 'try') return l.try(x); if (what === 'wait') return l.wait; if (what === 'done') return b.pinDone(w); if (what === 'shut') return b.shutLock();
-    if (what === 'forget') { const a = await dialog.showMessageBox(w.base, { type: 'warning', message: 'Delete all saved passwords and the PIN?', detail: 'Without the PIN they cannot be shown any more. This cannot be undone.', buttons: ['Delete', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response) return false; b.vault.clear(); l.off(); b.pinDone(w); return say(); }
+    if (what === 'forget') { const a = await dialog.showMessageBox(w.base, { type: 'warning', message: 'Delete all saved passwords and the PIN?', detail: 'Without the PIN they cannot be shown any more. This cannot be undone.', buttons: ['Delete', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response) return false; await b.vault.clear(); await l.off(); b.pinDone(w); return say(); }
     if (!(what === 'set' && Date.now() < (w.lockFree || 0)) && !await b.unlock(w)) return false;
     w.lockFree = what === 'free' ? Date.now() + 180000 : 0;
     if (what === 'free') return true;
     if (what === 'set') return await l.put(x) && say();
-    if (what === 'off') { l.off(); b.store.put('lockFill', false); return say(); }
-    if (what === 'hello') { l.setHello(x); return say(); }
+    if (what === 'off') { await l.off(); b.store.put('lockFill', false); return say(); }
+    if (what === 'hello') { await l.setHello(x); return say(); }
     if (what === 'after' && [0, 1, 5, 15, 60].includes(x)) { b.store.put('lockAfter', x); l.shut(); return say(); }
     if (what === 'fill') { b.store.put('lockFill', !!x); return say(); }
   },
-  async exportLogins(w) { if (!await b.unlock(w)) return; b.vault.load(); const a = await dialog.showMessageBox(w.base, { type: 'warning', message: 'Export all passwords?', detail: 'Anyone who opens the file can read them. Delete it as soon as you are done.', buttons: ['Export', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response === 0) await saveText(w, 'mono-passwords.csv', formats.writeLogins(b.vault.all)); },
+  async exportLogins(w) { if (!await b.unlock(w)) return; await b.vault.load(); const a = await dialog.showMessageBox(w.base, { type: 'warning', message: 'Export all passwords?', detail: 'Anyone who opens the file can read them. Delete it as soon as you are done.', buttons: ['Export', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }); if (a.response === 0) await saveText(w, 'mono-passwords.csv', formats.writeLogins(b.vault.all)); },
   fill(w, id) { if (w.popTab) b.forms.pick(w.popTab, id); },
   // VPN
   async vpn(w, what, x) {
     const v = b.vpn;
     if (what === 'on') v.connect(); else if (what === 'off') v.off(); else if (what === 'remove') v.remove(x);
     else if (what === 'use') { b.store.put('vpnBest', !x); if (x) b.store.put('vpnServer', x); if (b.store.set.vpnOn) v.connect(); else b.all(); }
-    else if (what === 'file') { const r = await dialog.showOpenDialog(w.base, { filters: [{ name: 'WireGuard', extensions: ['conf', 'txt'] }], properties: ['openFile', 'multiSelections'] }); let n = 0; for (const f of r.filePaths) try { v.add(f, fs.readFileSync(f, 'utf8')); n++; } catch {} if (r.filePaths.length) w.send('toast', n === r.filePaths.length ? (n === 1 ? 'Server added' : n + ' servers added') : `${r.filePaths.length - n} of ${r.filePaths.length} files are no WireGuard configuration`); }
-    else if (what === 'text') { try { v.add('WireGuard', String(x)); return true; } catch { return false; } }
+    else if (what === 'file') { const r = await dialog.showOpenDialog(w.base, { filters: [{ name: 'WireGuard', extensions: ['conf', 'txt'] }], properties: ['openFile', 'multiSelections'] }); let n = 0; for (const f of r.filePaths) try { await v.add(f, fs.readFileSync(f, 'utf8')); n++; } catch {} if (r.filePaths.length) w.send('toast', n === r.filePaths.length ? (n === 1 ? 'Server added' : n + ' servers added') : `${r.filePaths.length - n} of ${r.filePaths.length} files are no WireGuard configuration`); }
+    else if (what === 'text') { try { await v.add('WireGuard', String(x)); return true; } catch { return false; } }
   },
   async clear(w, what, hours) { await b.clear(what, hours); w.send('toast', 'Deleted'); },
   async lists(w) { b.all(); const p = b.ads.update(true); b.all(); const n = await p; w.send('toast', n ? 'Filter lists updated' : 'The lists could not be fetched'); b.all(); },
@@ -470,25 +487,29 @@ else {
     if (ended) return; ended = true; b.vpn?.end();
     if (!b.store) return;
     b.downloads.rest();
-    if (b.store.set.clearOnExit) { e.preventDefault(); b.store.files.session.data = null; b.store.files.session.save(); Promise.race([b.clear(['history', 'cookies', 'cache', 'downloads']), new Promise(f => setTimeout(f, 5000))]).catch(() => {}).then(() => { b.store.flush(); app.exit(); }); } else b.store.flush();
+    const clear = b.store.set.clearOnExit; if (clear) { b.store.files.session.data = null; b.store.files.session.save(); }
+    b.store.flush(); if (!clear && !b.safe?.busy) return;
+    e.preventDefault(); Promise.race([Promise.all([clear && b.clear(['history', 'cookies', 'cache', 'downloads']), b.safe?.settled()]), new Promise(f => setTimeout(f, 5000))]).catch(() => {}).then(() => { b.store.flush(); app.exit(); });
   });
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     const dir = path.join(app.getPath('userData'), 'mono');
     b.store = new Store(dir); b.session = session.fromPartition('persist:mono');
     nativeTheme.themeSource = b.store.set.theme;
-    b.ads = new Ads(b.store, path.join(app.isPackaged ? process.resourcesPath : SHARED, 'lists'), b.fetch); b.net = new Net(b); b.vault = new Vault(dir, safeStorage); b.forms = new Forms(b);
+    if (b.testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true);
+    b.safe = new Safe(safeStorage);
+    b.ads = new Ads(b.store, path.join(app.isPackaged ? process.resourcesPath : SHARED, 'lists'), b.fetch); b.net = new Net(b); b.vault = new Vault(dir, b.safe); b.forms = new Forms(b);
     const helper = path.join(app.isPackaged ? process.resourcesPath : SHARED, 'vpn', process.platform === 'win32' ? 'monovpn.exe' : 'monovpn');
-    b.lock = new Lock(dir, safeStorage, helper, () => b.store.set); b.local = process.env.LOCALAPPDATA || '';
+    b.lock = new Lock(dir, b.safe, helper, () => b.store.set); b.local = process.env.LOCALAPPDATA || '';
     b.downloads = new Downloads(b.store, () => { for (const w of b.wins) { w.send('downloads'); w.changed(); } }); b.downloads.forgetPrivate(); b.downloads.part = (url, isPrivate) => b.part(url, isPrivate);
     b.downloads.ended = d => { if (d.state === 'done') b.last?.send('saved', d.name); else if (d.state === 'broken') b.last?.send('toast', d.name + ' could not be downloaded'); };
     b.downloads.again = d => { if (urls.isWeb(d.url)) { b.downloads.list.splice(b.downloads.list.indexOf(d), 1); b.session.downloadURL(d.url); } };
-    b.vpn = new Vpn(dir, helper, b.store, safeStorage, () => b.route());
+    b.vpn = new Vpn(dir, helper, b.store, b.safe, () => b.route());
     b.net.setup(b.session, false); b.dns();
     b.isDefault = app.isDefaultProtocolClient('https');
     ipcMain.handle('call', (e, name, ...args) => { const w = [...b.wins].find(w => w.ui.webContents === e.sender || w.popView?.webContents === e.sender); if (!w || !Object.hasOwn(api, name) || e.senderFrame !== e.sender.mainFrame) throw new Error('No'); return api[name](w, ...args); });
     // The pages wait for this, so that nothing goes out by the wrong way.
-    if (b.store.set.vpnOn) b.vpn.connect(); await b.route();
+    if (b.store.set.vpnOn) b.vpn.connect(); await Promise.all([b.route(), b.lock.load()]);
     // The first time the lists take some seconds. The window is there at once, and only pages wait, though not for ever.
     b.waiting = Promise.race([b.ads.start(), new Promise(f => setTimeout(f, b.ads.engine ? 0 : 15000))]).finally(() => { b.waiting = null; });
     const u = fromArgs(process.argv.slice(app.isPackaged ? 0 : 1));
@@ -498,7 +519,7 @@ else {
     powerMonitor.on('resume', () => b.vpn.moved());
     for (const e of ['lock-screen', 'suspend']) powerMonitor.on(e, () => b.shutLock());
     if (process.platform === 'win32') app.setUserTasks([{ program: process.execPath, arguments: '--private', title: 'New private tab', description: '', iconPath: process.execPath, iconIndex: 0 }]);
-    setInterval(() => b.rest(), 30000);
+    setInterval(() => b.rest(), 30000); setInterval(() => b.relieve(), 10000);
     if (!b.testing) { const later = () => { b.ads.update().then(n => n && b.all()); b.checkUpdate(); }; setTimeout(later, 8000); setInterval(later, 6 * 3600000); }
   });
 }
