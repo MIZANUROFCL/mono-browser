@@ -92,6 +92,8 @@ class Tab {
     const whole = this.wc?.getURL() || ''; if (whole.startsWith('view-source:')) url = whole;
     // The page behind a message moves on by itself: the message stays. So do pages of the app, which load() and back() take away.
     if (!fresh && this.error) return;
+    // Blocked while it was still on its way.
+    if (this.error?.kind === 'blocked' && urls.site(url) === urls.site(this.error.url)) return;
     this.url = url; this.error = null;
     if (fresh) { this.title = ''; this.icon = this.private ? '' : this.b.store.icon(urls.host(url)) || ''; this.upgraded = null; this.applyZoom(); }
     if (this.keeps() && code < 400) this.b.store.visit(url, fresh ? '' : this.title);

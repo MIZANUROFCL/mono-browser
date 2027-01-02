@@ -398,7 +398,7 @@ const api = {
     const t = w.active; if (!t || t.page) return;
     const site = urls.site(t.url);
     if (k === 'ads' || k === 'shield' || k === 'popups') { b.store.putSite(site, k, v); t.reload(); }
-    else if (k === 'block') { b.setting('blockedSites', [...new Set([...b.store.set.blockedSites, site])]); t.fail({ kind: 'blocked', url: t.url, text: '' }); }
+    else if (k === 'block') { b.setting('blockedSites', [...new Set([...b.store.set.blockedSites, site])]); t.upgraded = null; clearTimeout(t.slow); t.wc?.stop(); t.fail({ kind: 'blocked', url: t.url, text: '' }); }
     else if (k === 'forget') b.forgetSite(site).then(() => { t.reload(); w.send('toast', 'Data of ' + site + ' deleted'); });
     else if (['camera', 'microphone', 'location', 'notifications', 'clipboard', 'screen', 'apps'].includes(k)) b.store.putSite(urls.host(t.url), k, v);
     b.all();

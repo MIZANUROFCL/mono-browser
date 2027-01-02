@@ -163,7 +163,7 @@ function dialog(title, kids, ok) {
   const go = async () => { if (await ok[1]() !== false) shut(); };
   const p = over(null, [h('h3', null, title), kids, h('div.act', null, btn(ok ? 'Cancel' : 'Close', () => shut()), ok && btn(ok[0], go, true))], 0, '.dlg');
   p.onkeydown = e => { if (e.key === 'Enter' && ok && e.target.localName === 'input') go(); };
-  setTimeout(() => p.querySelector('input.w,textarea')?.focus(), 30);
+  setTimeout(() => { if (!p.contains(document.activeElement)) p.querySelector('input.w,textarea')?.focus(); }, 30);
   return p;
 }
 const field = (name, value = '', o) => { const i = h('input.w', { value, ...o }); return [i, [h('label', null, name), i]]; };
