@@ -28,7 +28,7 @@ const SETTINGS = [
     ['askClose', 'Ask before closing many tabs', '', 'on'],
   ]],
   ['Memory', [
-    ['light', 'Light mode', 'For computers with little memory: no animations, and unused tabs sleep after 5 minutes', 'pick', { auto: 'With 4 GB or less', on: 'On', off: 'Off' }],
+    ['light', 'Light mode', 'For computers with little memory: no animations, unused tabs sleep after 5 minutes, and only three stay awake in the background', 'pick', { auto: 'With 4 GB or less', on: 'On', off: 'Off' }],
     ['sleepTabs', 'Put tabs to sleep', 'Tabs you do not use give their memory back', 'num', { 0: 'Never', 5: 'After 5 minutes', 15: 'After 15 minutes', 30: 'After 30 minutes', 60: 'After an hour' }],
     ['sleepLow', 'Sleep when memory runs low', 'The tab unused for longest goes first', 'on'],
   ]],

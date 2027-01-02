@@ -94,7 +94,12 @@ const b = {
   },
   /** Whether a tab which nobody has looked at for [ms] can be put to sleep without losing anything. */
   idle(t, ms) { return t.view && t !== t.win.active && !t.page && !t.audible && !t.loading && !t.typed && !t.questions.length && !t.wc?.isDevToolsOpened() && Date.now() - t.seen > ms; },
-  rest() { const m = this.store.set.sleepTabs; if (m) this.eachTab(t => { if (this.idle(t, (this.light() ? Math.min(m, 5) : m) * 60000)) t.sleep(); }); },
+  rest() {
+    const m = this.store.set.sleepTabs, light = this.light(), rested = []; if (!m) return;
+    this.eachTab(t => { if (this.idle(t, (light ? Math.min(m, 5) : m) * 60000)) t.sleep(); else if (light && this.idle(t, 60000)) rested.push(t); });
+    // Light mode keeps three behind the one in front. Each is worth 50 MB and more.
+    rested.sort((a, b) => b.seen - a.seen).slice(3).forEach(t => t.sleep());
+  },
   memory() { return { free: os.freemem(), total: os.totalmem() }; },
   /** Light mode. By itself it is on with 4 GB or less, of which Windows shows a little less than all. */
   light() { const l = this.store.set.light; return l === 'on' || l !== 'off' && this.memory().total <= 4.2 * 2 ** 30; },
